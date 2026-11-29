@@ -356,6 +356,35 @@ que des tests et des écrits se relit quand même : c'est ce que la catégorie �
 attraper. Seul un diff **purement mécanique** — un renommage, un déplacement sans réécriture — ne
 mérite pas sa passe.
 
+### Passer en prête, puis attendre la CI
+
+`/pr` ouvre la PR en brouillon. Une fois la dernière passe traitée et poussée, **avant la demande
+de fusion** :
+
+1. `gh pr ready <n>`.
+2. Lire `gh pr checks <n> --json bucket,name` :
+
+| Ce qu'il rend | Ce que tu fais |
+|---|---|
+| aucun workflow dans `.github/workflows/` | rien à attendre |
+| des checks, aucun `skipping` | `gh pr checks <n> --watch --fail-fast --interval 30` |
+| au moins un `skipping`, ou aucun check | attendre (Monitor, boucle `until`) qu'il ne rende plus ni `skipping` ni vide, puis la ligne du dessus |
+
+⚠️ **Un `skipping` n'est pas un vert ici** quand son job teste `draft` dans son `if:` : rien n'a
+tourné. Un job écarté par un autre `if:` (un déploiement réservé à `main`, à `push`) reste
+`skipping` pour de bon : il ne s'attend pas.
+
+⛔ **Toujours `skipping` ou vide au bout de cinq minutes sans check `pending`** → lire les `on:` et
+les `if:` des workflows. Un filtre `paths`, `paths-ignore` ou `branches` qui exclut la PR → rien à
+attendre, le dire. Sinon le filtre oublie `ready_for_review` (`/pr`, « La création ») : le dire, et
+ne pas fusionner.
+
+- **Vert** → la demande de fusion, avec le compte rendu (§5).
+- **Rouge** → corriger, pousser, reprendre à l'étape 2. Ce correctif n'appelle pas de passe de plus
+  sauf s'il touche du code relu : il se nomme dans le compte rendu, avec son sha.
+
+⚠️ **Un arrêt en route laisse la PR en brouillon** : le compte rendu d'arrêt le dit.
+
 ⛔ **Demander la permission avant de fusionner, PR par PR.** Une phrase conditionnelle (« on merge
 si c'est bon ») est un mandat de vérifier, pas une permission d'avance : si la vérification échoue,
 le dire et ne pas fusionner.
