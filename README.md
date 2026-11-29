@@ -384,8 +384,17 @@ fois, et la détection de boucle de `guardrail.py` bloquerait dès le deuxième 
 `docs`, `chore`, `test`… **ne montent rien**. D'où la règle : **le titre de PR suit les Conventional
 Commits**, c'est lui qui devient le message du commit sur `main`.
 
-**Prérequis unique** : Settings → Actions → General → cocher « Allow GitHub Actions to create and
-approve pull requests ».
+**Deux réglages du dépôt** :
+
+- Settings → General → Pull Requests : squash seul (merge commits et rebase décochés), message par
+  défaut « Pull request title and commit details ». Sans eux, une PR à un seul commit garde le
+  message de ce commit, et un merge ou un rebase garde chaque commit : le titre de PR n'arrive pas
+  sur `main`.
+- Settings → Actions → General : cocher « Allow GitHub Actions to create and approve pull
+  requests ».
+
+Une PR de release ouverte par l'Action ne déclenche pas le workflow `Tests` : ses tests tournent
+au push sur `main`, après son merge.
 
 ## Maintenance
 
