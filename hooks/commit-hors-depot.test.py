@@ -622,6 +622,37 @@ def cas_ecriture_commitee_puis_modif_etrangere_non_liste(bac: Bac) -> list[str]:
     return []
 
 
+def preparer_suppression_puis_ligne_d_un_autre(bac: Bac, ancien: str, nouveau: str) -> pathlib.Path:
+    """`f.md` commité à `a b c` (10:00Z), Edit de la session `ancien` → `nouveau` qui retire `b`
+    (11:00Z), puis un autre ajoute une ligne sans commiter ; le disque porte `a c w`.
+    """
+    fichier = bac.autre / "f.md"
+    fichier.write_text("a\nb\nc\n", encoding="utf-8")
+    commiter(bac.autre, "2026-11-29T10:00:00Z")
+    bac.consigner({"name": "Edit", "input": {
+        "file_path": fichier.as_posix(), "old_string": ancien, "new_string": nouveau,
+    }}, horodatage="2026-11-29T11:00:00.000Z")
+    fichier.write_text("a\nc\nw d'un autre\n", encoding="utf-8")
+    return fichier
+
+
+def cas_suppression_seule_puis_ligne_d_un_autre_partage(bac: Bac) -> list[str]:
+    preparer_suppression_puis_ligne_d_un_autre(bac, "b\n", "")
+    motif = raison(bac.lancer()[1])
+    if "f.md : partagé" not in motif:
+        return [f"Edit qui ne fait que supprimer, puis ligne d'un autre non commitée, non reconnus partagé : {motif!r}"]
+    return []
+
+
+def cas_suppression_avec_contexte_puis_ligne_d_un_autre_partage(bac: Bac) -> list[str]:
+    preparer_suppression_puis_ligne_d_un_autre(bac, "a\nb\nc", "a\nc")
+    motif = raison(bac.lancer()[1])
+    if "f.md : partagé" not in motif:
+        return [f"Edit qui supprime une ligne entre deux lignes de contexte, puis ligne d'un autre non commitée, "
+                f"non reconnus partagé : {motif!r}"]
+    return []
+
+
 def cas_sous_agent_avant_la_principale_commitable(bac: Bac) -> list[str]:
     fichier = bac.autre / "neuf.md"
     sous_agent = bac.transcription.with_suffix("") / "subagents" / "agent-1.jsonl"
@@ -722,6 +753,10 @@ CAS = (
      cas_commit_partiel_d_un_autre_reste_etranger_partage),
     ("écriture commitée entière, puis modifiée par un autre seul : non listé",
      cas_ecriture_commitee_puis_modif_etrangere_non_liste),
+    ("Edit qui ne fait que supprimer, puis ligne d'un autre non commitée : partagé",
+     cas_suppression_seule_puis_ligne_d_un_autre_partage),
+    ("Edit qui supprime avec contexte, puis ligne d'un autre non commitée : partagé",
+     cas_suppression_avec_contexte_puis_ligne_d_un_autre_partage),
     ("fichier non suivi : aucun `git log` lancé pour lui, commitable", cas_non_suivi_sans_git_log),
 )
 
