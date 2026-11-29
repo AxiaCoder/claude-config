@@ -575,6 +575,53 @@ def cas_edit_deja_commite_non_rejoue_commitable(bac: Bac) -> list[str]:
     return []
 
 
+def preparer_commit_partiel_d_un_autre(bac: Bac) -> pathlib.Path:
+    """`f.md` commité à `a x z` (10:00Z), Edit de la session `a` → `a b` (11:00Z), puis un autre
+    change `x` en `y` et commite ce seul changement (12:00Z) ; le disque garde la ligne `b`.
+    """
+    fichier = bac.autre / "f.md"
+    fichier.write_text("a\nx\nz\n", encoding="utf-8")
+    commiter(bac.autre, "2026-11-29T10:00:00Z")
+    fichier.write_text("a\nb\nx\nz\n", encoding="utf-8")
+    bac.consigner({"name": "Edit", "input": {
+        "file_path": fichier.as_posix(), "old_string": "a", "new_string": "a\nb",
+    }}, horodatage="2026-11-29T11:00:00.000Z")
+    fichier.write_text("a\ny\nz\n", encoding="utf-8")
+    commiter(bac.autre, "2026-11-29T12:00:00Z")
+    fichier.write_text("a\nb\ny\nz\n", encoding="utf-8")
+    return fichier
+
+
+def cas_commit_partiel_d_un_autre_commitable(bac: Bac) -> list[str]:
+    preparer_commit_partiel_d_un_autre(bac)
+    motif = raison(bac.lancer()[1])
+    if "f.md : commitable" not in motif:
+        return [f"ligne de la session restée hors d'un commit partiel d'un autre non reconnue commitable : {motif!r}"]
+    return []
+
+
+def cas_commit_partiel_d_un_autre_reste_etranger_partage(bac: Bac) -> list[str]:
+    fichier = preparer_commit_partiel_d_un_autre(bac)
+    fichier.write_text("a\nb\ny\nz\nw\n", encoding="utf-8")
+    motif = raison(bac.lancer()[1])
+    if "f.md : partagé" not in motif:
+        return [f"ligne de la session et ligne d'un autre hors d'un commit partiel non reconnues partagé : {motif!r}"]
+    return []
+
+
+def cas_ecriture_commitee_puis_modif_etrangere_non_liste(bac: Bac) -> list[str]:
+    fichier = bac.autre / "f.md"
+    fichier.write_text("a\nb\n", encoding="utf-8")
+    bac.consigner({"name": "Write", "input": {"file_path": fichier.as_posix(), "content": "a\nb\n"}},
+                  horodatage="2026-11-29T11:00:00.000Z")
+    commiter(bac.autre, "2026-11-29T12:00:00Z")
+    fichier.write_text("a\nb\nc d'un autre\n", encoding="utf-8")
+    code, sortie = bac.lancer()
+    if code != 0 or "f.md" in raison(sortie):
+        return [f"fichier commité entier puis modifié par un autre seul listé : {sortie!r}"]
+    return []
+
+
 def cas_sous_agent_avant_la_principale_commitable(bac: Bac) -> list[str]:
     fichier = bac.autre / "neuf.md"
     sous_agent = bac.transcription.with_suffix("") / "subagents" / "agent-1.jsonl"
@@ -670,6 +717,11 @@ CAS = (
     ("Edit antérieur au dernier commit du fichier : non rejoué, commitable", cas_edit_deja_commite_non_rejoue_commitable),
     ("sous-agent qui écrit avant la principale : rejoué dans l'ordre des horodatages, commitable",
      cas_sous_agent_avant_la_principale_commitable),
+    ("Edit de la session laissé hors du commit partiel d'un autre : commitable", cas_commit_partiel_d_un_autre_commitable),
+    ("Edit de la session et ligne d'un autre hors d'un commit partiel : partagé",
+     cas_commit_partiel_d_un_autre_reste_etranger_partage),
+    ("écriture commitée entière, puis modifiée par un autre seul : non listé",
+     cas_ecriture_commitee_puis_modif_etrangere_non_liste),
     ("fichier non suivi : aucun `git log` lancé pour lui, commitable", cas_non_suivi_sans_git_log),
 )
 

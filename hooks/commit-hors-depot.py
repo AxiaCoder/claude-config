@@ -4,9 +4,10 @@ non commités d'un autre dépôt git qu'elle a écrits.
 
 Lit la transcription de la session et celles de ses sous-agents, relève les fichiers écrits par
 des appels réussis de `Write`, `Edit` et `MultiEdit`, et ne garde que ceux d'un autre dépôt git
-encore non commités, écrits après le dernier commit qui les touche. Chaque fichier est dit
-« commitable » si rejouer ces écritures sur sa version de `HEAD` redonne le fichier sur disque
-(voir `etat_du_fichier`), « partagé » sinon. Le hook ne commite ni ne pousse rien.
+encore non commités. Chaque fichier est dit « commitable » si rejouer sur sa version de `HEAD`
+les écritures postérieures à son dernier commit, ou à défaut toutes, redonne le fichier sur
+disque ; « partagé » si une ligne écrite par la session est sur disque et absente de `HEAD` ; il
+est omis sinon (voir `etat_du_fichier`). Le hook ne commite ni ne pousse rien.
 
 Sortie toujours 0 ; toute erreur laisse passer l'arrêt sans rien écrire.
 """
@@ -207,20 +208,54 @@ def base_du_fichier(chemin: str) -> tuple[str, bool] | None:
     return (commite.stdout, True) if commite.returncode == 0 else ("", False)
 
 
-def etat_du_fichier(chemin: str, base: str, entrees: list[dict]) -> str:
-    """Rend « commitable » si rejouer les écritures de la session sur `base` (voir `rejouer`)
-    redonne le fichier sur disque, « partagé » sinon. Comparaison par `lignes_comparables`.
+def texte_comparable(texte: str) -> str:
+    """Rend `texte` réduit à ses `lignes_comparables`, jointes par des sauts de ligne."""
+    return "\n".join(lignes_comparables(texte))
+
+
+def lignes_ecrites(entrees: list[dict]) -> list[str]:
+    """Rend les lignes non vides, sans blancs de fin, du texte écrit par les appels donnés :
+    `content` d'un `Write`, `new_string` d'un `Edit` ou de chaque edit d'un `MultiEdit`.
+    """
+    textes: list[str] = []
+    for entree in entrees:
+        if "content" in entree:
+            textes.append(str(entree["content"]))
+        elif "new_string" in entree:
+            textes.append(str(entree["new_string"]))
+        else:
+            textes += [str(e.get("new_string", "")) for e in entree.get("edits", []) if isinstance(e, dict)]
+    lignes = [ligne.rstrip() for texte in textes for ligne in fins_de_ligne_lf(texte).split("\n")]
+    return [ligne for ligne in lignes if ligne]
+
+
+def etat_du_fichier(chemin: str, base: str, recentes: list[dict], toutes: list[dict]) -> str | None:
+    """Rend l'état de `chemin` d'après les écritures de la session, `base` étant sa version de
+    `HEAD` ("" s'il en est absent) :
+
+    - « commitable » si rejouer (voir `rejouer`) sur `base` les écritures `recentes` (postérieures
+      au dernier commit, essayé seulement si la liste est non vide), ou à défaut `toutes`, redonne
+      le fichier sur disque (comparaison par `lignes_comparables`) ;
+    - sinon « partagé » si une ligne écrite (voir `lignes_ecrites`) figure dans le texte du disque
+      et pas dans celui de `base`, tous deux réduits par `texte_comparable` ;
+    - sinon None : tout ce que la session a écrit est déjà commité.
     """
     disque = pathlib.Path(chemin).read_text(encoding="utf-8", errors="replace")
-    egaux = lignes_comparables(rejouer(base, entrees)) == lignes_comparables(disque)
-    return "commitable" if egaux else "partagé"
+    attendu = lignes_comparables(disque)
+    for entrees in (recentes, toutes):
+        if entrees and lignes_comparables(rejouer(base, entrees)) == attendu:
+            return "commitable"
+    texte_disque, texte_base = texte_comparable(disque), texte_comparable(base)
+    if any(ligne in texte_disque and ligne not in texte_base for ligne in lignes_ecrites(toutes)):
+        return "partagé"
+    return None
 
 
 def a_commiter(entree: dict) -> dict[str, list[tuple[str, str]]]:
     """Rend, par racine de worktree, les fichiers écrits hors du dépôt de la session et non
     commités, chacun avec son état. Un worktree du dépôt de la session compte comme ce dépôt.
-    Un fichier sans écriture réussie postérieure à son dernier commit n'est pas rendu ; un fichier
-    absent de `HEAD` n'a pas de dernier commit, toutes ses écritures comptent.
+    Un fichier dont `etat_du_fichier` rend None n'est pas rendu ; pour un fichier absent de
+    `HEAD`, sans dernier commit, toutes ses écritures comptent comme récentes.
     """
     cwd = entree.get("cwd") or os.getcwd()
     identite_session = identite_du_depot(cwd)
@@ -237,10 +272,11 @@ def a_commiter(entree: dict) -> dict[str, list[tuple[str, str]]]:
         if depot is None or commite is None:
             continue
         base, dans_head = commite
-        entrees = apres_le_dernier_commit(chemin, appels) if dans_head else [e for _, e in appels]
-        if not entrees:
-            continue
-        par_depot.setdefault(depot, []).append((chemin, etat_du_fichier(chemin, base, entrees)))
+        toutes = [e for _, e in appels]
+        recentes = apres_le_dernier_commit(chemin, appels) if dans_head else toutes
+        etat = etat_du_fichier(chemin, base, recentes, toutes)
+        if etat is not None:
+            par_depot.setdefault(depot, []).append((chemin, etat))
     return par_depot
 
 
