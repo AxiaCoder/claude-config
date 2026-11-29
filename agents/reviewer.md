@@ -36,6 +36,7 @@ gh pr checks <n> --json bucket,name,state
 | que du `pass` / `skipping` | tu relis |
 | au moins un `fail` | ⛔ **tu ne relis pas** — `STATUS: ci-rouge`, tu nommes les checks rouges, tu rends |
 | au moins un `pending` | **tu attends** |
+| aucun check, sur une PR en brouillon | tu relis — la CI ne tourne qu'au passage en prête |
 
 Attendre, c'est **un seul appel bloquant** :
 

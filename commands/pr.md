@@ -133,8 +133,26 @@ promesse.
 ## La création
 
 ```
-gh pr create --base <base> --head <branche> --title "<titre>" --body-file <fichier>
+gh pr create --draft --base <base> --head <branche> --title "<titre>" --body-file <fichier>
 ```
+
+⚠️ **En brouillon, toujours.** Elle passe en prête à la fin des passes (`traiter-une-review` §6),
+pas avant : c'est ce run de CI-là qui fait foi pour le merge.
+
+📌 **Le brouillon n'épargne la CI que si le workflow l'écarte** — par défaut, `pull_request` tourne
+aussi sur les brouillons. La forme qui marche, dans le workflow du dépôt :
+
+```yaml
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+jobs:
+  <job>:
+    if: github.event.pull_request.draft == false
+```
+
+⛔ Sans `ready_for_review` dans `types`, le passage en prête ne déclenche rien et la PR n'a jamais
+de CI.
 
 ⚠️ **`--body-file`, jamais `--body "…"`.** Un corps passé en argument traverse le shell : les
 backticks s'exécutent, les `$` s'étendent, le texte arrive mutilé.
@@ -144,7 +162,7 @@ dans `main`, et son contenu quitte alors tout historique vivant.
 
 ## Pour finir
 
-- L'URL rendue par `gh`.
+- L'URL rendue par `gh` — la PR est en brouillon, c'est attendu.
 - **Puis la passe 1, sans reprendre la parole** : `reviewer`, avec le numéro de PR. Une review
   ne touche rien et ne pousse rien — demander « je lance la review ? » est un aller-retour pour
   une réponse qui est toujours oui.

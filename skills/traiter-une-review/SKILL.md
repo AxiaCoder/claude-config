@@ -356,6 +356,25 @@ que des tests et des écrits se relit quand même : c'est ce que la catégorie �
 attraper. Seul un diff **purement mécanique** — un renommage, un déplacement sans réécriture — ne
 mérite pas sa passe.
 
+### Passer en prête, puis attendre la CI
+
+`/pr` ouvre la PR en brouillon. Une fois la dernière passe traitée et poussée, **avant la demande
+de fusion** :
+
+```
+gh pr ready <n>
+gh pr checks <n> --watch --fail-fast --interval 30
+```
+
+- **Vert** → la demande de fusion, avec le compte rendu (§5).
+- **Rouge** → corriger, pousser, réattendre. Ce correctif n'appelle pas de passe de plus sauf s'il
+  touche du code relu : il se nomme dans le compte rendu, avec son sha.
+- **Aucun check** et aucun workflow dans `.github/workflows/` → rien à attendre. Un workflow
+  présent mais aucun check après `gh pr ready` → son filtre oublie `ready_for_review` (`/pr`,
+  « La création ») : le dire, et ne pas fusionner.
+
+⚠️ **Un arrêt en route laisse la PR en brouillon** : le compte rendu d'arrêt le dit.
+
 ⛔ **Demander la permission avant de fusionner, PR par PR.** Une phrase conditionnelle (« on merge
 si c'est bon ») est un mandat de vérifier, pas une permission d'avance : si la vérification échoue,
 le dire et ne pas fusionner.
