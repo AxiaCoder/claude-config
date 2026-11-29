@@ -653,6 +653,39 @@ def cas_suppression_avec_contexte_puis_ligne_d_un_autre_partage(bac: Bac) -> lis
     return []
 
 
+def preparer_ecritures_qui_redonnent_head(bac: Bac, appels: list[dict]) -> pathlib.Path:
+    """`f.md` commité à `a b c` (10:00Z), écritures `appels` de la session (à partir de 11:00Z) qui
+    le ramènent à ce contenu, puis un autre ajoute une ligne sans commiter ; le disque porte `a b c w`.
+    """
+    fichier = bac.autre / "f.md"
+    fichier.write_text("a\nb\nc\n", encoding="utf-8")
+    commiter(bac.autre, "2026-11-29T10:00:00Z")
+    for minute, appel in enumerate(appels):
+        bac.consigner({**appel, "input": {"file_path": fichier.as_posix(), **appel["input"]}},
+                      horodatage=f"2026-11-29T11:{minute:02d}:00.000Z")
+    fichier.write_text("a\nb\nc\nw d'un autre\n", encoding="utf-8")
+    return fichier
+
+
+def cas_edit_aller_retour_puis_ligne_d_un_autre_non_liste(bac: Bac) -> list[str]:
+    preparer_ecritures_qui_redonnent_head(bac, [
+        {"name": "Edit", "input": {"old_string": "b", "new_string": "x"}},
+        {"name": "Edit", "input": {"old_string": "x", "new_string": "b"}},
+    ])
+    code, sortie = bac.lancer()
+    if code != 0 or "f.md" in raison(sortie):
+        return [f"Edit aller-retour qui redonne HEAD, puis ligne d'un autre, listé : {sortie!r}"]
+    return []
+
+
+def cas_write_egal_a_head_puis_ligne_d_un_autre_non_liste(bac: Bac) -> list[str]:
+    preparer_ecritures_qui_redonnent_head(bac, [{"name": "Write", "input": {"content": "a\nb\nc\n"}}])
+    code, sortie = bac.lancer()
+    if code != 0 or "f.md" in raison(sortie):
+        return [f"Write identique à HEAD, puis ligne d'un autre, listé : {sortie!r}"]
+    return []
+
+
 def cas_sous_agent_avant_la_principale_commitable(bac: Bac) -> list[str]:
     fichier = bac.autre / "neuf.md"
     sous_agent = bac.transcription.with_suffix("") / "subagents" / "agent-1.jsonl"
@@ -757,6 +790,10 @@ CAS = (
      cas_suppression_seule_puis_ligne_d_un_autre_partage),
     ("Edit qui supprime avec contexte, puis ligne d'un autre non commitée : partagé",
      cas_suppression_avec_contexte_puis_ligne_d_un_autre_partage),
+    ("Edit aller-retour qui redonne HEAD, puis ligne d'un autre non commitée : non listé",
+     cas_edit_aller_retour_puis_ligne_d_un_autre_non_liste),
+    ("Write identique à HEAD, puis ligne d'un autre non commitée : non listé",
+     cas_write_egal_a_head_puis_ligne_d_un_autre_non_liste),
     ("fichier non suivi : aucun `git log` lancé pour lui, commitable", cas_non_suivi_sans_git_log),
 )
 
