@@ -361,25 +361,24 @@ mérite pas sa passe.
 `/pr` ouvre la PR en brouillon. Une fois la dernière passe traitée et poussée, **avant la demande
 de fusion** :
 
-1. Noter l'heure, puis `gh pr ready <n>`.
+1. `gh pr ready <n>`.
 2. Lire `gh pr checks <n> --json bucket,name` :
 
-| Ce qu'il rend | Le run qui fait foi |
+| Ce qu'il rend | Ce que tu fais |
 |---|---|
-| aucun workflow dans `.github/workflows/` | aucun — rien à attendre |
-| des checks, aucun `skipping` | la CI tourne sur les brouillons : ces checks-là, `gh pr checks <n> --watch --fail-fast --interval 30` |
-| au moins un `skipping`, ou aucun check | le run créé **après** `gh pr ready` sur le sha de tête |
+| aucun workflow dans `.github/workflows/` | rien à attendre |
+| des checks, aucun `skipping` | `gh pr checks <n> --watch --fail-fast --interval 30` |
+| au moins un `skipping`, ou aucun check | attendre (Monitor, boucle `until`) qu'il ne rende plus ni `skipping` ni vide, puis la ligne du dessus |
 
 ⚠️ **Un `skipping` n'est pas un vert ici** : c'est le job écarté en brouillon, rien n'a tourné.
 
-Pour la troisième ligne : `gh pr view <n> --json headRefOid`, puis attendre (Monitor, boucle
-`until`) qu'apparaisse dans `gh run list --commit <sha> --json databaseId,createdAt` un run créé
-après l'heure notée, et `gh run watch <id> --exit-status`. ⛔ Aucun run au bout de cinq minutes →
-le filtre oublie `ready_for_review` (`/pr`, « La création ») : le dire, et ne pas fusionner.
+⛔ **Toujours `skipping` ou vide au bout de cinq minutes** → lire les `on:` des workflows. Un filtre
+`paths`, `paths-ignore` ou `branches` qui exclut la PR → rien à attendre, le dire. Sinon le filtre
+oublie `ready_for_review` (`/pr`, « La création ») : le dire, et ne pas fusionner.
 
 - **Vert** → la demande de fusion, avec le compte rendu (§5).
-- **Rouge** → corriger, pousser, réattendre. Ce correctif n'appelle pas de passe de plus sauf s'il
-  touche du code relu : il se nomme dans le compte rendu, avec son sha.
+- **Rouge** → corriger, pousser, reprendre à l'étape 2. Ce correctif n'appelle pas de passe de plus
+  sauf s'il touche du code relu : il se nomme dans le compte rendu, avec son sha.
 
 ⚠️ **Un arrêt en route laisse la PR en brouillon** : le compte rendu d'arrêt le dit.
 
