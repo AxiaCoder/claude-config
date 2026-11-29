@@ -340,6 +340,38 @@ def cas_ligne_non_assistant_ignoree(bac: Bac) -> list[str]:
     return []
 
 
+MEMOIRE_ECRITE = (
+    "---\nname: verifier-le-fil\ndescription: Après un post, lire le fil\n"
+    "metadata:\n  type: feedback\n---\n\nCorps de la mémoire.\n"
+)
+MEMOIRE_SUR_DISQUE = (
+    "---\nname: verifier-le-fil\ndescription: \"Après un post, lire le fil\"\n"
+    "metadata:\n  node_type: memory\n  type: feedback\n"
+    "  originSessionId: 66258e57-0000-0000-0000-000000000000\n"
+    "  modified: 2026-11-28T23:19:42.214Z\n---\n\nCorps de la mémoire.\n"
+)
+
+
+def cas_entete_reecrit_commitable(bac: Bac) -> list[str]:
+    fichier = bac.autre / "memoire" / "verifier-le-fil.md"
+    bac.ecrire(fichier, MEMOIRE_ECRITE)
+    fichier.write_text(MEMOIRE_SUR_DISQUE, encoding="utf-8")
+    motif = raison(bac.lancer()[1])
+    if "verifier-le-fil.md : commitable" not in motif:
+        return [f"en-tête YAML réécrit après le Write compté comme lignes étrangères : {motif!r}"]
+    return []
+
+
+def cas_entete_reecrit_corps_etranger_partage(bac: Bac) -> list[str]:
+    fichier = bac.autre / "memoire" / "verifier-le-fil.md"
+    bac.ecrire(fichier, MEMOIRE_ECRITE)
+    fichier.write_text(MEMOIRE_SUR_DISQUE + "ligne d'un autre\n", encoding="utf-8")
+    motif = raison(bac.lancer()[1])
+    if "verifier-le-fil.md : partagé" not in motif:
+        return [f"ligne étrangère dans le corps sous un en-tête non reconnue partagée : {motif!r}"]
+    return []
+
+
 CAS = (
     ("fichier écrit hors dépôt, non commité : bloqué et listé", cas_non_commite_bloque),
     ("fichier non commité non écrit par la session : non listé", cas_non_ecrit_absent),
@@ -363,6 +395,8 @@ CAS = (
     ("fichier hors dépôt à côté d'un autre : ne masque pas l'autre", cas_hors_depot_ne_masque_pas),
     ("fichier écrit puis supprimé : non listé", cas_fichier_supprime_absent),
     ("appel d'outil hors message assistant : ignoré", cas_ligne_non_assistant_ignoree),
+    ("en-tête YAML réécrit après le Write : commitable", cas_entete_reecrit_commitable),
+    ("ligne étrangère dans le corps sous un en-tête : partagé", cas_entete_reecrit_corps_etranger_partage),
 )
 
 

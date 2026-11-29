@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -95,21 +96,45 @@ def normaliser(ligne: str) -> str:
     return ligne.rstrip()
 
 
+def longueur_de_l_entete(lignes: list[str]) -> int:
+    """Rend le nombre de lignes de l'en-tête YAML en tête de `lignes`, bornes `---` comprises,
+    ou 0 si la première ligne n'est pas `---` ou si l'en-tête n'est pas refermé.
+    """
+    if not lignes or normaliser(lignes[0]) != "---":
+        return 0
+    for index, ligne in enumerate(lignes[1:], start=1):
+        if normaliser(ligne) == "---":
+            return index + 1
+    return 0
+
+
 def lignes_ajoutees(chemin: str) -> list[str] | None:
     """Rend les lignes non commitées ajoutées au fichier, ou None s'il n'a rien de non commité.
 
     Un fichier non suivi compte en entier ; un fichier suivi, par les `+` de `git diff HEAD`.
+    Les lignes de l'en-tête YAML du fichier sur disque (voir `longueur_de_l_entete`) sont exclues.
     """
     dossier, nom = os.path.split(chemin)
     etat = lancer_git(dossier, "status", "--porcelain", "--untracked-files=all", "--", nom)
     if etat.returncode != 0 or not etat.stdout.strip():
         return None
+    contenu = pathlib.Path(chemin).read_text(encoding="utf-8", errors="replace").splitlines()
+    entete = longueur_de_l_entete(contenu)
     if etat.stdout.startswith("??"):
-        return pathlib.Path(chemin).read_text(encoding="utf-8", errors="replace").splitlines()
+        return contenu[entete:]
     diff = lancer_git(dossier, "diff", "HEAD", "--no-color", "--no-ext-diff", "-U0", "--", nom)
     if diff.returncode != 0:
-        return pathlib.Path(chemin).read_text(encoding="utf-8", errors="replace").splitlines()
-    return [l[1:] for l in diff.stdout.splitlines() if l.startswith("+") and not l.startswith("+++")]
+        return contenu[entete:]
+    ajoutees = []
+    numero = 0
+    for ligne in diff.stdout.splitlines():
+        if ligne.startswith("@@"):
+            numero = int(re.match(r"@@ -\S+ \+(\d+)", ligne).group(1))
+        elif ligne.startswith("+") and not ligne.startswith("+++"):
+            if numero > entete:
+                ajoutees.append(ligne[1:])
+            numero += 1
+    return ajoutees
 
 
 def etat_du_fichier(ajoutees: list[str], textes: list[str]) -> str:
