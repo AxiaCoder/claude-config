@@ -255,6 +255,58 @@ def cas_edit_commitable(bac: Bac) -> list[str]:
     return []
 
 
+def cas_worktree_de_la_session(bac: Bac) -> list[str]:
+    worktree = bac.base / "wt-x"
+    git(bac.session, "worktree", "add", "-q", "-b", "x", str(worktree))
+    bac.ecrire(worktree / "f.txt", "de la session\n")
+    code, sortie = bac.lancer()
+    if code != 0 or sortie.strip():
+        return [f"fichier d'un worktree du dépôt de la session signalé : {sortie!r}"]
+    return []
+
+
+def preparer_fragment(bac: Bac, commite: str, sur_disque: str) -> pathlib.Path:
+    """Commite `commite` dans `f.md` de l'autre dépôt, puis y écrit `sur_disque` sans commiter."""
+    fichier = bac.autre / "f.md"
+    fichier.write_text(commite, encoding="utf-8")
+    commiter(bac.autre)
+    fichier.write_text(sur_disque, encoding="utf-8")
+    return fichier
+
+
+def cas_edit_fragment_commitable(bac: Bac) -> list[str]:
+    fichier = preparer_fragment(bac, "x = foo + 1\n", "x = bar + 1\n")
+    bac.consigner({"name": "Edit", "input": {
+        "file_path": fichier.as_posix(), "old_string": "foo", "new_string": "bar",
+    }})
+    motif = raison(bac.lancer()[1])
+    if "f.md : commitable" not in motif:
+        return [f"Edit d'un fragment de ligne non reconnu comme commitable : {motif!r}"]
+    return []
+
+
+def cas_edit_fragment_ligne_retouchee_partage(bac: Bac) -> list[str]:
+    fichier = preparer_fragment(bac, "x = foo + 1\n", "x = bar + 2\n")
+    bac.consigner({"name": "Edit", "input": {
+        "file_path": fichier.as_posix(), "old_string": "foo", "new_string": "bar",
+    }})
+    motif = raison(bac.lancer()[1])
+    if "f.md : partagé" not in motif:
+        return [f"ligne retouchée par un autre après un Edit de fragment non reconnue partagée : {motif!r}"]
+    return []
+
+
+def cas_edit_multiligne_bords_fragments_commitable(bac: Bac) -> list[str]:
+    fichier = preparer_fragment(bac, "a = foo1\nmilieu\nb = 2 fin\n", "a = bar1\nnouveau\nb = 3 fin\n")
+    bac.consigner({"name": "Edit", "input": {
+        "file_path": fichier.as_posix(), "old_string": "foo1\nmilieu\nb = 2", "new_string": "bar1\nnouveau\nb = 3",
+    }})
+    motif = raison(bac.lancer()[1])
+    if "f.md : commitable" not in motif:
+        return [f"Edit multi-lignes aux bords fragmentaires non reconnu comme commitable : {motif!r}"]
+    return []
+
+
 def cas_non_suivi_partage(bac: Bac) -> list[str]:
     fichier = bac.autre / "neuf.md"
     bac.ecrire(fichier, "de la session\n")
@@ -387,6 +439,10 @@ CAS = (
     ("écriture par un lien vers le dépôt de la session : non listée", cas_lien_vers_la_session),
     ("même fichier écrit par un lien et par son chemin réel : une seule entrée", cas_lien_et_chemin_reel_fusionnes),
     ("Edit dont toutes les lignes viennent de la session : commitable", cas_edit_commitable),
+    ("fichier d'un worktree du dépôt de la session : non listé", cas_worktree_de_la_session),
+    ("Edit d'un fragment de ligne : commitable", cas_edit_fragment_commitable),
+    ("Edit d'un fragment, ligne retouchée ensuite par un autre : partagé", cas_edit_fragment_ligne_retouchee_partage),
+    ("Edit multi-lignes dont la 1re et la dernière ligne sont des fragments : commitable", cas_edit_multiligne_bords_fragments_commitable),
     ("fichier non suivi complété par un autre : partagé", cas_non_suivi_partage),
     ("blancs de fin et lignes vides : ignorés dans la comparaison", cas_blancs_de_fin_ignores),
     ("fichier seulement lu : non listé", cas_lecture_non_listee),

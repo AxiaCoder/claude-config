@@ -4,8 +4,8 @@ non commités d'un autre dépôt git qu'elle a écrits.
 
 Lit la transcription de la session et celles de ses sous-agents, relève les fichiers écrits par
 `Write`, `Edit` et `MultiEdit`, et ne garde que ceux d'un autre dépôt git encore non commités.
-Chaque fichier est dit « commitable » si toutes ses lignes ajoutées viennent de la session,
-« partagé » sinon. Le hook ne commite ni ne pousse rien.
+Chaque fichier est dit « commitable » si toutes ses lignes ajoutées viennent de la session
+(voir `etat_du_fichier`), « partagé » sinon. Le hook ne commite ni ne pousse rien.
 
 Sortie toujours 0 ; toute erreur laisse passer l'arrêt sans rien écrire.
 """
@@ -36,6 +36,18 @@ def cle(chemin: str) -> str:
     return os.path.normcase(os.path.realpath(chemin))
 
 
+def identite_du_depot(dossier: str) -> str | None:
+    """Rend la forme comparable (voir `cle`) du dossier git commun au dépôt qui contient `dossier`,
+    identique pour le dépôt et tous ses worktrees, ou None hors de tout dépôt.
+    """
+    if not os.path.isdir(dossier):
+        return None
+    resultat = lancer_git(dossier, "rev-parse", "--git-common-dir")
+    if resultat.returncode != 0 or not resultat.stdout.strip():
+        return None
+    return cle(os.path.join(dossier, resultat.stdout.strip()))
+
+
 def racine_du_depot(dossier: str) -> str | None:
     """Rend la racine résolue du dépôt git qui contient `dossier`, ou None hors de tout dépôt."""
     if not os.path.isdir(dossier):
@@ -62,12 +74,37 @@ def textes_ecrits(entree: dict) -> list[str]:
     return [str(edit.get("new_string", "")) for edit in entree.get("edits", []) if isinstance(edit, dict)]
 
 
-def ecritures(fichiers: list[pathlib.Path], cwd: str) -> dict[str, list[str]]:
-    """Rend, par chemin résolu, les textes écrits par la session dans les transcriptions données.
+def remplacements(entree: dict) -> list[tuple[str, str]]:
+    """Rend les paires (fragment remplacé, fragment écrit) ligne à ligne d'un appel `Edit` ou
+    `MultiEdit` ; vide pour un `Write`.
+
+    `old_string` et `new_string` de même nombre de lignes s'apparient ligne à ligne. Sinon seules
+    leurs premières lignes s'apparient, et leurs dernières si chacun en a au moins deux : ce sont
+    les seules qui peuvent être des fragments de ligne.
+    """
+    if "content" in entree:
+        return []
+    edits = [entree] if "new_string" in entree else [e for e in entree.get("edits", []) if isinstance(e, dict)]
+    paires: list[tuple[str, str]] = []
+    for edit in edits:
+        anciennes = str(edit.get("old_string", "")).split("\n")
+        nouvelles = str(edit.get("new_string", "")).split("\n")
+        if len(anciennes) == len(nouvelles):
+            paires += zip(anciennes, nouvelles)
+            continue
+        paires.append((anciennes[0], nouvelles[0]))
+        if len(anciennes) > 1 and len(nouvelles) > 1:
+            paires.append((anciennes[-1], nouvelles[-1]))
+    return paires
+
+
+def ecritures(fichiers: list[pathlib.Path], cwd: str) -> dict[str, tuple[list[str], list[tuple[str, str]]]]:
+    """Rend, par chemin résolu, les textes écrits par la session dans les transcriptions données
+    et ses paires de remplacement (voir `remplacements`).
 
     Une ligne JSON illisible est sautée ; une transcription illisible lève.
     """
-    trouvees: dict[str, list[str]] = {}
+    trouvees: dict[str, tuple[list[str], list[tuple[str, str]]]] = {}
     for fichier in fichiers:
         for ligne in fichier.read_text(encoding="utf-8", errors="replace").splitlines():
             try:
@@ -87,7 +124,9 @@ def ecritures(fichiers: list[pathlib.Path], cwd: str) -> dict[str, list[str]]:
                 if not chemin:
                     continue
                 reel = os.path.realpath(os.path.join(cwd, chemin))
-                trouvees.setdefault(reel, []).extend(textes_ecrits(entree))
+                textes, paires = trouvees.setdefault(reel, ([], []))
+                textes.extend(textes_ecrits(entree))
+                paires.extend(remplacements(entree))
     return trouvees
 
 
@@ -108,11 +147,13 @@ def longueur_de_l_entete(lignes: list[str]) -> int:
     return 0
 
 
-def lignes_ajoutees(chemin: str) -> list[str] | None:
-    """Rend les lignes non commitées ajoutées au fichier, ou None s'il n'a rien de non commité.
+def lignes_modifiees(chemin: str) -> tuple[list[str], list[str]] | None:
+    """Rend les lignes non commitées ajoutées au fichier et celles qui en sont retirées, ou None
+    s'il n'a rien de non commité.
 
-    Un fichier non suivi compte en entier ; un fichier suivi, par les `+` de `git diff HEAD`.
-    Les lignes de l'en-tête YAML du fichier sur disque (voir `longueur_de_l_entete`) sont exclues.
+    Un fichier non suivi compte en entier, sans ligne retirée ; un fichier suivi, par les `+` et
+    les `-` de `git diff HEAD`. Les lignes ajoutées dans l'en-tête YAML du fichier sur disque
+    (voir `longueur_de_l_entete`) sont exclues.
     """
     dossier, nom = os.path.split(chemin)
     etat = lancer_git(dossier, "status", "--porcelain", "--untracked-files=all", "--", nom)
@@ -121,11 +162,12 @@ def lignes_ajoutees(chemin: str) -> list[str] | None:
     contenu = pathlib.Path(chemin).read_text(encoding="utf-8", errors="replace").splitlines()
     entete = longueur_de_l_entete(contenu)
     if etat.stdout.startswith("??"):
-        return contenu[entete:]
+        return contenu[entete:], []
     diff = lancer_git(dossier, "diff", "HEAD", "--no-color", "--no-ext-diff", "-U0", "--", nom)
     if diff.returncode != 0:
-        return contenu[entete:]
+        return contenu[entete:], []
     ajoutees = []
+    retirees = []
     numero = 0
     for ligne in diff.stdout.splitlines():
         if ligne.startswith("@@"):
@@ -134,36 +176,63 @@ def lignes_ajoutees(chemin: str) -> list[str] | None:
             if numero > entete:
                 ajoutees.append(ligne[1:])
             numero += 1
-    return ajoutees
+        elif ligne.startswith("-") and not ligne.startswith("---"):
+            retirees.append(ligne[1:])
+    return ajoutees, retirees
 
 
-def etat_du_fichier(ajoutees: list[str], textes: list[str]) -> str:
-    """Rend « commitable » si chaque ligne ajoutée non vide figure dans les textes de la session,
-    « partagé » sinon. Les lignes se comparent sans leurs blancs de fin.
+def rend_une_ligne_retiree(ligne: str, paires: list[tuple[str, str]], retirees: set[str]) -> bool:
+    """Dit si remplacer dans `ligne` une occurrence d'un fragment écrit non vide par son fragment
+    remplacé, pour l'une des `paires`, redonne l'une des lignes `retirees` (déjà normalisées).
+    """
+    for ancien, nouveau in paires:
+        if not nouveau:
+            continue
+        debut = ligne.find(nouveau)
+        while debut != -1:
+            if normaliser(ligne[:debut] + ancien + ligne[debut + len(nouveau):]) in retirees:
+                return True
+            debut = ligne.find(nouveau, debut + 1)
+    return False
+
+
+def etat_du_fichier(ajoutees: list[str], retirees: list[str], textes: list[str],
+                    paires: list[tuple[str, str]]) -> str:
+    """Rend « commitable » si chaque ligne ajoutée non vide vient de la session, « partagé » sinon.
+
+    Une ligne vient de la session si elle figure entière dans ses textes, ou si elle redonne une
+    ligne retirée en y défaisant un remplacement de la session (voir `rend_une_ligne_retiree`).
+    Les lignes se comparent sans leurs blancs de fin.
     """
     de_la_session = {normaliser(l) for texte in textes for l in texte.splitlines()}
-    etrangeres = [l for l in map(normaliser, ajoutees) if l and l not in de_la_session]
+    retirees_normalisees = set(map(normaliser, retirees))
+    etrangeres = [
+        l for l in map(normaliser, ajoutees)
+        if l and l not in de_la_session and not rend_une_ligne_retiree(l, paires, retirees_normalisees)
+    ]
     return "partagé" if etrangeres else "commitable"
 
 
 def a_commiter(entree: dict) -> dict[str, list[tuple[str, str]]]:
-    """Rend, par racine de dépôt, les fichiers écrits hors du dépôt de la session et non commités,
-    chacun avec son état.
+    """Rend, par racine de worktree, les fichiers écrits hors du dépôt de la session et non
+    commités, chacun avec son état. Un worktree du dépôt de la session compte comme ce dépôt.
     """
     cwd = entree.get("cwd") or os.getcwd()
-    depot_session = racine_du_depot(cwd)
-    cle_session = cle(depot_session) if depot_session else None
+    identite_session = identite_du_depot(cwd)
     par_depot: dict[str, list[tuple[str, str]]] = {}
-    for chemin, textes in ecritures(transcriptions(entree["transcript_path"]), cwd).items():
+    for chemin, (textes, paires) in ecritures(transcriptions(entree["transcript_path"]), cwd).items():
         if not os.path.isfile(chemin):
             continue
-        depot = racine_du_depot(os.path.dirname(chemin))
-        if depot is None or cle(depot) == cle_session:
+        dossier = os.path.dirname(chemin)
+        identite = identite_du_depot(dossier)
+        if identite is None or identite == identite_session:
             continue
-        ajoutees = lignes_ajoutees(chemin)
-        if ajoutees is None:
+        depot = racine_du_depot(dossier)
+        modifiees = lignes_modifiees(chemin)
+        if depot is None or modifiees is None:
             continue
-        par_depot.setdefault(depot, []).append((chemin, etat_du_fichier(ajoutees, textes)))
+        ajoutees, retirees = modifiees
+        par_depot.setdefault(depot, []).append((chemin, etat_du_fichier(ajoutees, retirees, textes, paires)))
     return par_depot
 
 
