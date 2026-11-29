@@ -410,8 +410,19 @@ sh git-hooks/garde-public.test.sh # garde données personnelles
 sh git-hooks/garde-secrets.test.sh # garde secrets ; essai réel avec ~/.claude/bin/betterleaks
 python3 hooks/guardrail.test.py
 python3 hooks/garde-push.test.py
+python3 hooks/statusline.test.py
+python3 hooks/collecteur-agents.test.py
+python3 scripts/verifier-les-ecrits.test.py
+python3 scripts/tests-en-ci.test.py # chaque test figure dans la CI et ici
+python3 skills/avant-d-automatiser/scripts/choisir_la_forme.test.py
+python3 skills/avant-d-automatiser/scripts/score_constraints.test.py
+claude plugin test mods/signal
+claude plugin test mods/open-question
 python3 scripts/verifier-les-ecrits.py .   # renvois morts et notes en double dans les .md
 ```
+
+La CI les lance tous ([`.github/workflows/tests.yml`](./.github/workflows/tests.yml)) sur chaque
+PR prête à relire et sur chaque push vers `main`.
 
 **Désinstaller une installation isolée** (`~/.claude-config`, ou le dossier de `--dossier`).
 Rien d'autre n'a été touché — ni `~/.claude`, ni la config git globale.
