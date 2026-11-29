@@ -1,0 +1,18 @@
+# Changelog
+
+## [1.1.0](https://github.com/AxiaCoder/claude-config/compare/atelier--v1.0.0...atelier--v1.1.0) (2026-11-29)
+
+
+### Features
+
+* **plugin:** publier une version d'atelier dépendait de trois gestes à retenir ([#90](https://github.com/AxiaCoder/claude-config/issues/90)) ([a269036](https://github.com/AxiaCoder/claude-config/commit/a2690361a97761fdd3a160899525431bb9d1e812))
+* **pr:** chaque commit d'une passe de review relançait la CI du dépôt ([#98](https://github.com/AxiaCoder/claude-config/issues/98)) ([7cc002e](https://github.com/AxiaCoder/claude-config/commit/7cc002e3622a51513772d69258a04c255e1f8ba9))
+* **skills:** la recette du navigateur n'était lisible que par qa ([#89](https://github.com/AxiaCoder/claude-config/issues/89)) ([139af1b](https://github.com/AxiaCoder/claude-config/commit/139af1bcc40bd8400b98a56e65e14cd1ab431f98))
+
+
+### Bug Fixes
+
+* **agents:** deux règles de dev et tester étaient écrites deux fois ([#87](https://github.com/AxiaCoder/claude-config/issues/87)) ([8c1cb3b](https://github.com/AxiaCoder/claude-config/commit/8c1cb3b1d92329a203f951e6fb11fa3dd9b51f30))
+* **gitignore:** les skills d'un outil tiers atterrissaient dans le dépôt ([#85](https://github.com/AxiaCoder/claude-config/issues/85)) ([6b5e30e](https://github.com/AxiaCoder/claude-config/commit/6b5e30e03e87b2f1326e963bd8ceef85cd53d6e3))
+* **start-ticket:** « Prêt » s'affichait sans lecture de la spec, du code ni des commentaires du ticket ([#92](https://github.com/AxiaCoder/claude-config/issues/92)) ([eeea8e4](https://github.com/AxiaCoder/claude-config/commit/eeea8e4836c6844a332cee753fdb1902536bf5ce))
+* **tester:** un échec sur la base comptait comme preuve pour une mauvaise raison ([#86](https://github.com/AxiaCoder/claude-config/issues/86)) ([8b35af2](https://github.com/AxiaCoder/claude-config/commit/8b35af27813157ef536d58806addc650a8085f02))
