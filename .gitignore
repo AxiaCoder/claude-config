@@ -8,6 +8,9 @@
 !/.gitattributes
 !/.github/
 !/.claude-plugin/
+!/release-please-config.json
+!/.release-please-manifest.json
+!/CHANGELOG.md
 !/README.md
 !/LICENSE
 !/CLAUDE.md

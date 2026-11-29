@@ -367,6 +367,7 @@ de fusion** :
 | Ce qu'il rend | Ce que tu fais |
 |---|---|
 | aucun workflow dans `.github/workflows/` | rien à attendre |
+| une PR ouverte par `github-actions[bot]` (PR de release) : ses événements ne lancent aucun workflow | rien à attendre ; ses tests tournent au push sur `main` |
 | des checks, aucun `skipping` | `gh pr checks <n> --watch --fail-fast --interval 30` |
 | au moins un `skipping`, ou aucun check | attendre (Monitor, boucle `until`) qu'il ne rende plus ni `skipping` ni vide, puis la ligne du dessus |
 
