@@ -424,6 +424,90 @@ def cas_entete_reecrit_corps_etranger_partage(bac: Bac) -> list[str]:
     return []
 
 
+def cas_edits_successifs_meme_ligne_commitable(bac: Bac) -> list[str]:
+    fichier = preparer_fragment(bac, "x = foo + 1\n", "x = baz + 1\n")
+    for ancien, nouveau in (("foo", "bar"), ("bar", "baz")):
+        bac.consigner({"name": "Edit", "input": {
+            "file_path": fichier.as_posix(), "old_string": ancien, "new_string": nouveau,
+        }})
+    motif = raison(bac.lancer()[1])
+    if "f.md : commitable" not in motif:
+        return [f"deux Edit successifs sur la même ligne non reconnus commitables : {motif!r}"]
+    return []
+
+
+def cas_edit_replace_all_commitable(bac: Bac) -> list[str]:
+    fichier = preparer_fragment(bac, "x = foo + foo\n", "x = bar + bar\n")
+    bac.consigner({"name": "Edit", "input": {
+        "file_path": fichier.as_posix(), "old_string": "foo", "new_string": "bar", "replace_all": True,
+    }})
+    motif = raison(bac.lancer()[1])
+    if "f.md : commitable" not in motif:
+        return [f"Edit replace_all sur plusieurs occurrences d'une ligne non reconnu commitable : {motif!r}"]
+    return []
+
+
+def cas_edit_fragment_coupe_la_ligne_commitable(bac: Bac) -> list[str]:
+    fichier = preparer_fragment(bac, "x = foo + 1\n", "x = bar\nbaz + 1\n")
+    bac.consigner({"name": "Edit", "input": {
+        "file_path": fichier.as_posix(), "old_string": "foo", "new_string": "bar\nbaz",
+    }})
+    motif = raison(bac.lancer()[1])
+    if "f.md : commitable" not in motif:
+        return [f"Edit d'un fragment remplacé par plusieurs lignes non reconnu commitable : {motif!r}"]
+    return []
+
+
+def cas_edit_apres_commit_de_la_session_commitable(bac: Bac) -> list[str]:
+    fichier = preparer_fragment(bac, "x = foo + 1\n", "x = bar + 1\n")
+    bac.consigner({"name": "Edit", "input": {
+        "file_path": fichier.as_posix(), "old_string": "foo", "new_string": "bar",
+    }})
+    commiter(bac.autre)
+    fichier.write_text("x = baz + 1\n", encoding="utf-8")
+    bac.consigner({"name": "Edit", "input": {
+        "file_path": fichier.as_posix(), "old_string": "bar", "new_string": "baz",
+    }})
+    motif = raison(bac.lancer()[1])
+    if "f.md : commitable" not in motif:
+        return [f"Edit sur une ligne déjà commitée par la session non reconnu commitable : {motif!r}"]
+    return []
+
+
+def cas_write_suivi_complete_par_un_autre_partage(bac: Bac) -> list[str]:
+    fichier = bac.autre / "LISEZMOI"
+    bac.ecrire(fichier, "depart\nde la session\n")
+    with fichier.open("a", encoding="utf-8") as flux:
+        flux.write("ajoute par un autre\n")
+    motif = raison(bac.lancer()[1])
+    if "LISEZMOI : partagé" not in motif:
+        return [f"Write complété en fin par un autre non reconnu partagé : {motif!r}"]
+    return []
+
+
+def cas_modif_etrangere_avant_la_session_partage(bac: Bac) -> list[str]:
+    fichier = preparer_fragment(bac, "a\nb\n", "a etranger\nb\n")
+    fichier.write_text("a etranger\nb session\n", encoding="utf-8")
+    bac.consigner({"name": "Edit", "input": {
+        "file_path": fichier.as_posix(), "old_string": "b\n", "new_string": "b session\n",
+    }})
+    motif = raison(bac.lancer()[1])
+    if "f.md : partagé" not in motif:
+        return [f"ligne modifiée par un autre avant l'Edit de la session non reconnue partagée : {motif!r}"]
+    return []
+
+
+def cas_disque_crlf_ecritures_lf_commitable(bac: Bac) -> list[str]:
+    fichier = preparer_fragment(bac, "depart\r\n", "depart\r\najout\r\n")
+    bac.consigner({"name": "Edit", "input": {
+        "file_path": fichier.as_posix(), "old_string": "depart", "new_string": "depart\najout",
+    }})
+    motif = raison(bac.lancer()[1])
+    if "f.md : commitable" not in motif:
+        return [f"fichier en CRLF écrit par la session en LF non reconnu commitable : {motif!r}"]
+    return []
+
+
 CAS = (
     ("fichier écrit hors dépôt, non commité : bloqué et listé", cas_non_commite_bloque),
     ("fichier non commité non écrit par la session : non listé", cas_non_ecrit_absent),
@@ -453,6 +537,13 @@ CAS = (
     ("appel d'outil hors message assistant : ignoré", cas_ligne_non_assistant_ignoree),
     ("en-tête YAML réécrit après le Write : commitable", cas_entete_reecrit_commitable),
     ("ligne étrangère dans le corps sous un en-tête : partagé", cas_entete_reecrit_corps_etranger_partage),
+    ("deux Edit successifs sur la même ligne : commitable", cas_edits_successifs_meme_ligne_commitable),
+    ("Edit replace_all sur deux occurrences d'une ligne : commitable", cas_edit_replace_all_commitable),
+    ("Edit d'un fragment remplacé par deux lignes : commitable", cas_edit_fragment_coupe_la_ligne_commitable),
+    ("Edit sur une ligne que la session a déjà commitée : commitable", cas_edit_apres_commit_de_la_session_commitable),
+    ("Write d'un fichier suivi complété en fin par un autre : partagé", cas_write_suivi_complete_par_un_autre_partage),
+    ("ligne modifiée par un autre avant l'Edit de la session : partagé", cas_modif_etrangere_avant_la_session_partage),
+    ("fichier en CRLF, écritures de la session en LF : commitable", cas_disque_crlf_ecritures_lf_commitable),
 )
 
 
