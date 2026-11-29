@@ -36,7 +36,7 @@ gh pr checks <n> --json bucket,name,state
 | que du `pass` / `skipping` | tu relis |
 | au moins un `fail` | ⛔ **tu ne relis pas** — `STATUS: ci-rouge`, tu nommes les checks rouges, tu rends |
 | au moins un `pending` | **tu attends** |
-| aucun check, sur une PR en brouillon | tu relis — la CI ne tourne qu'au passage en prête |
+| aucun check (`no checks reported`, code 1) | tu relis — dépôt sans workflow, ou brouillon dont la CI ne tourne qu'au passage en prête |
 
 Attendre, c'est **un seul appel bloquant** :
 
@@ -50,8 +50,8 @@ appels espacés d'un `sleep` le mangent, et tu coupes avant d'avoir relu quoi qu
 ⚠️ Toujours en attente quand l'appel rend la main → `STATUS: ci-en-attente`, tu rends. Le parent
 relancera ; ce n'est pas à toi de veiller.
 
-📌 Codes de sortie de `gh pr checks` : **8** = en attente, **0** = tout vert, autre = au moins un
-rouge.
+📌 Codes de sortie de `gh pr checks` : **8** = en attente, **0** = tout vert, **1** avec
+`no checks reported` = aucun check, autre = au moins un rouge.
 
 ## Où atterrit ton verdict
 

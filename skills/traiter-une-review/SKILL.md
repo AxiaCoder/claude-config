@@ -361,17 +361,25 @@ mérite pas sa passe.
 `/pr` ouvre la PR en brouillon. Une fois la dernière passe traitée et poussée, **avant la demande
 de fusion** :
 
-```
-gh pr ready <n>
-gh pr checks <n> --watch --fail-fast --interval 30
-```
+1. Noter l'heure, puis `gh pr ready <n>`.
+2. Lire `gh pr checks <n> --json bucket,name` :
+
+| Ce qu'il rend | Le run qui fait foi |
+|---|---|
+| aucun workflow dans `.github/workflows/` | aucun — rien à attendre |
+| des checks, aucun `skipping` | la CI tourne sur les brouillons : ces checks-là, `gh pr checks <n> --watch --fail-fast --interval 30` |
+| au moins un `skipping`, ou aucun check | le run créé **après** `gh pr ready` sur le sha de tête |
+
+⚠️ **Un `skipping` n'est pas un vert ici** : c'est le job écarté en brouillon, rien n'a tourné.
+
+Pour la troisième ligne : `gh pr view <n> --json headRefOid`, puis attendre (Monitor, boucle
+`until`) qu'apparaisse dans `gh run list --commit <sha> --json databaseId,createdAt` un run créé
+après l'heure notée, et `gh run watch <id> --exit-status`. ⛔ Aucun run au bout de cinq minutes →
+le filtre oublie `ready_for_review` (`/pr`, « La création ») : le dire, et ne pas fusionner.
 
 - **Vert** → la demande de fusion, avec le compte rendu (§5).
 - **Rouge** → corriger, pousser, réattendre. Ce correctif n'appelle pas de passe de plus sauf s'il
   touche du code relu : il se nomme dans le compte rendu, avec son sha.
-- **Aucun check** et aucun workflow dans `.github/workflows/` → rien à attendre. Un workflow
-  présent mais aucun check après `gh pr ready` → son filtre oublie `ready_for_review` (`/pr`,
-  « La création ») : le dire, et ne pas fusionner.
 
 ⚠️ **Un arrêt en route laisse la PR en brouillon** : le compte rendu d'arrêt le dit.
 
