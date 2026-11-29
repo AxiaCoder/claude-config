@@ -27,11 +27,11 @@ COMMANDE_DE_TEST = re.compile(r"^(sh \S+\.test\.sh|python3 \S+\.test\.py|claude 
 def commandes_attendues(racine: pathlib.Path) -> set[str]:
     """Rend la commande attendue pour chaque test trouvé sous `racine` (fichiers suivis ou non ignorés)."""
     sortie = subprocess.run(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
-        cwd=racine, capture_output=True, text=True, check=True,
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        cwd=racine, capture_output=True, encoding="utf-8", check=True,
     ).stdout
     attendues: set[str] = set()
-    for chemin in sortie.splitlines():
+    for chemin in filter(None, sortie.split("\0")):
         if chemin.endswith(".test.sh"):
             attendues.add(f"sh {chemin}")
         elif chemin.endswith(".test.py"):
