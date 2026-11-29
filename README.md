@@ -428,6 +428,7 @@ python3 hooks/guardrail.test.py
 python3 hooks/garde-push.test.py
 python3 hooks/statusline.test.py
 python3 hooks/collecteur-agents.test.py
+python3 hooks/hooks-parite.test.py  # hooks de l'installation macOS = hooks du plugin
 python3 scripts/verifier-les-ecrits.test.py
 python3 scripts/tests-en-ci.test.py # chaque test figure dans la CI et ici
 python3 skills/avant-d-automatiser/scripts/choisir_la_forme.test.py

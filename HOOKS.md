@@ -14,7 +14,8 @@
    et l'interpréteur de la plateforme : `python3` sur macOS, `{{PYTHON}}` sous Windows.
    **Puis dans `hooks/hooks.json`**, celui du plugin `atelier`, avec `${CLAUDE_PLUGIN_ROOT}`
    pour le chemin. ⛔ Un hook propre au poste — la télémétrie de `collecteur-agents.py` — n'y
-   entre pas.
+   entre pas. `python3 hooks/hooks-parite.test.py` tombe si les déclarations de macOS et celles du plugin
+   divergent.
 3. **Rendre la configuration** : `./install.sh` ou `.\install.ps1`.
 4. **Vérifier** — la section suivante, qui n'est pas optionnelle.
 
