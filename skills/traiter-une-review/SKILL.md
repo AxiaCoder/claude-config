@@ -370,11 +370,14 @@ de fusion** :
 | des checks, aucun `skipping` | `gh pr checks <n> --watch --fail-fast --interval 30` |
 | au moins un `skipping`, ou aucun check | attendre (Monitor, boucle `until`) qu'il ne rende plus ni `skipping` ni vide, puis la ligne du dessus |
 
-⚠️ **Un `skipping` n'est pas un vert ici** : c'est le job écarté en brouillon, rien n'a tourné.
+⚠️ **Un `skipping` n'est pas un vert ici** quand son job teste `draft` dans son `if:` : rien n'a
+tourné. Un job écarté par un autre `if:` (un déploiement réservé à `main`, à `push`) reste
+`skipping` pour de bon : il ne s'attend pas.
 
-⛔ **Toujours `skipping` ou vide au bout de cinq minutes** → lire les `on:` des workflows. Un filtre
-`paths`, `paths-ignore` ou `branches` qui exclut la PR → rien à attendre, le dire. Sinon le filtre
-oublie `ready_for_review` (`/pr`, « La création ») : le dire, et ne pas fusionner.
+⛔ **Toujours `skipping` ou vide au bout de cinq minutes sans check `pending`** → lire les `on:` et
+les `if:` des workflows. Un filtre `paths`, `paths-ignore` ou `branches` qui exclut la PR → rien à
+attendre, le dire. Sinon le filtre oublie `ready_for_review` (`/pr`, « La création ») : le dire, et
+ne pas fusionner.
 
 - **Vert** → la demande de fusion, avec le compte rendu (§5).
 - **Rouge** → corriger, pousser, reprendre à l'étape 2. Ce correctif n'appelle pas de passe de plus
