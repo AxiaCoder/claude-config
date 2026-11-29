@@ -13,7 +13,7 @@
       "source": {
         "source": "github",
         "repo": "AxiaCoder/claude-config",
-        "ref": "atelier--v1.0.0"
+        "ref": "atelier--v1.1.0"
       }
     }
   ]
