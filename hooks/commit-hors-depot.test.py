@@ -89,7 +89,7 @@ def cas_non_commite_bloque(bac: Bac) -> list[str]:
     bac.ecrire(fichier, "ligne de la session\n")
     code, sortie = bac.lancer()
     motif = raison(sortie)
-    if code != 0 or "neuf.md" not in motif or "commitable" not in motif:
+    if code != 0 or "neuf.md : commitable" not in motif:
         return [f"fichier non commité non signalé (code {code}) : {sortie!r}"]
     return []
 
@@ -226,6 +226,120 @@ def cas_lien_vers_la_session(bac: Bac) -> list[str] | None:
     return []
 
 
+def cas_lien_et_chemin_reel_fusionnes(bac: Bac) -> list[str] | None:
+    lien = bac.base / "raccourci"
+    if not creer_lien(lien, bac.autre):
+        return None
+    fichier = bac.autre / "double.md"
+    bac.ecrire(lien / "double.md", "par le lien\n")
+    fichier.write_text("par le lien\npar le chemin reel\n", encoding="utf-8")
+    bac.consigner({"name": "Edit", "input": {
+        "file_path": fichier.as_posix(), "old_string": "par le lien\n",
+        "new_string": "par le lien\npar le chemin reel\n",
+    }})
+    motif = raison(bac.lancer()[1])
+    if motif.count("double.md") != 1 or "double.md : commitable" not in motif:
+        return [f"fichier écrit par un lien et par son chemin réel non fusionné : {motif!r}"]
+    return []
+
+
+def cas_edit_commitable(bac: Bac) -> list[str]:
+    fichier = bac.autre / "LISEZMOI"
+    fichier.write_text("depart\najout\n", encoding="utf-8")
+    bac.consigner({"name": "Edit", "input": {
+        "file_path": fichier.as_posix(), "old_string": "depart\n", "new_string": "depart\najout\n",
+    }})
+    motif = raison(bac.lancer()[1])
+    if "LISEZMOI : commitable" not in motif:
+        return [f"Edit de la session non reconnu comme commitable : {motif!r}"]
+    return []
+
+
+def cas_non_suivi_partage(bac: Bac) -> list[str]:
+    fichier = bac.autre / "neuf.md"
+    bac.ecrire(fichier, "de la session\n")
+    fichier.write_text("de la session\najoute par un autre\n", encoding="utf-8")
+    motif = raison(bac.lancer()[1])
+    if "neuf.md : partagé" not in motif:
+        return [f"fichier non suivi complété par un autre non reconnu partagé : {motif!r}"]
+    return []
+
+
+def cas_blancs_de_fin_ignores(bac: Bac) -> list[str]:
+    fichier = bac.autre / "LISEZMOI"
+    fichier.write_text("depart\nligne   \n\nautre ligne\n", encoding="utf-8")
+    bac.consigner({"name": "Edit", "input": {
+        "file_path": fichier.as_posix(), "old_string": "depart\n", "new_string": "depart\nligne\nautre ligne\n",
+    }})
+    motif = raison(bac.lancer()[1])
+    if "LISEZMOI : commitable" not in motif:
+        return [f"blancs de fin ou ligne vide comptés comme lignes étrangères : {motif!r}"]
+    return []
+
+
+def cas_lecture_non_listee(bac: Bac) -> list[str]:
+    fichier = bac.autre / "lu.md"
+    fichier.write_text("pas de la session\n", encoding="utf-8")
+    bac.consigner({"name": "Read", "input": {"file_path": fichier.as_posix()}})
+    code, sortie = bac.lancer()
+    if code != 0 or sortie.strip():
+        return [f"fichier seulement lu par la session signalé : {sortie!r}"]
+    return []
+
+
+def cas_chemin_relatif(bac: Bac) -> list[str]:
+    fichier = bac.autre / "relatif.md"
+    fichier.write_text("de la session\n", encoding="utf-8")
+    bac.consigner({"name": "Write", "input": {"file_path": "../autre/relatif.md", "content": "de la session\n"}})
+    motif = raison(bac.lancer()[1])
+    if "relatif.md" not in motif:
+        return [f"chemin relatif au cwd de la session non résolu : {motif!r}"]
+    return []
+
+
+def cas_ligne_illisible_sautee(bac: Bac) -> list[str]:
+    with bac.transcription.open("a", encoding="utf-8") as flux:
+        flux.write("{pas du json\n")
+    bac.ecrire(bac.autre / "apres.md", "de la session\n")
+    motif = raison(bac.lancer()[1])
+    if "apres.md" not in motif:
+        return [f"une ligne illisible de la transcription masque les écritures : {motif!r}"]
+    return []
+
+
+def cas_hors_depot_ne_masque_pas(bac: Bac) -> list[str]:
+    bac.ecrire(bac.base / "libre" / "hors.md", "de la session\n")
+    bac.ecrire(bac.autre / "dans-un-depot.md", "de la session\n")
+    motif = raison(bac.lancer()[1])
+    if "dans-un-depot.md" not in motif or "hors.md" in motif:
+        return [f"un fichier hors dépôt masque ou rejoint la liste : {motif!r}"]
+    return []
+
+
+def cas_fichier_supprime_absent(bac: Bac) -> list[str]:
+    fichier = bac.autre / "LISEZMOI"
+    bac.ecrire(fichier, "reecrit\n")
+    commiter(bac.autre)
+    fichier.unlink()
+    code, sortie = bac.lancer()
+    if code != 0 or sortie.strip():
+        return [f"fichier écrit puis supprimé signalé : {sortie!r}"]
+    return []
+
+
+def cas_ligne_non_assistant_ignoree(bac: Bac) -> list[str]:
+    fichier = bac.autre / "cite.md"
+    fichier.write_text("pas de la session\n", encoding="utf-8")
+    ligne = {"type": "user", "message": {"content": [{"type": "tool_use", "name": "Write",
+             "input": {"file_path": fichier.as_posix(), "content": "pas de la session\n"}}]}}
+    with bac.transcription.open("a", encoding="utf-8") as flux:
+        flux.write(json.dumps(ligne) + "\n")
+    code, sortie = bac.lancer()
+    if code != 0 or sortie.strip():
+        return [f"appel d'outil hors message assistant relevé : {sortie!r}"]
+    return []
+
+
 CAS = (
     ("fichier écrit hors dépôt, non commité : bloqué et listé", cas_non_commite_bloque),
     ("fichier non commité non écrit par la session : non listé", cas_non_ecrit_absent),
@@ -239,6 +353,16 @@ CAS = (
     ("écriture d'un sous-agent : relevée", cas_sous_agent),
     ("écriture par un lien vers un autre dépôt : relevée", cas_lien),
     ("écriture par un lien vers le dépôt de la session : non listée", cas_lien_vers_la_session),
+    ("même fichier écrit par un lien et par son chemin réel : une seule entrée", cas_lien_et_chemin_reel_fusionnes),
+    ("Edit dont toutes les lignes viennent de la session : commitable", cas_edit_commitable),
+    ("fichier non suivi complété par un autre : partagé", cas_non_suivi_partage),
+    ("blancs de fin et lignes vides : ignorés dans la comparaison", cas_blancs_de_fin_ignores),
+    ("fichier seulement lu : non listé", cas_lecture_non_listee),
+    ("chemin relatif : résolu depuis le cwd de la session", cas_chemin_relatif),
+    ("ligne illisible de la transcription : sautée", cas_ligne_illisible_sautee),
+    ("fichier hors dépôt à côté d'un autre : ne masque pas l'autre", cas_hors_depot_ne_masque_pas),
+    ("fichier écrit puis supprimé : non listé", cas_fichier_supprime_absent),
+    ("appel d'outil hors message assistant : ignoré", cas_ligne_non_assistant_ignoree),
 )
 
 
