@@ -34,9 +34,10 @@ def triplets(hooks: dict) -> set[tuple[str, str, str]]:
         for groupe in groupes:
             outils = (groupe.get("matcher") or "*").split("|")
             for hook in groupe["hooks"]:
-                trouve = SCRIPT.search(hook["command"])
+                commande = hook.get("command", "")
+                trouve = SCRIPT.search(commande)
                 if not trouve:
-                    raise ValueError(f"commande sans script de hooks/ : {hook['command']}")
+                    raise ValueError(f"hook sans script de hooks/ : {hook}")
                 script = trouve.group(1)
                 if script in PROPRES_AU_POSTE:
                     continue
@@ -87,6 +88,9 @@ def main() -> int:
     for exclu in sorted(PROPRES_AU_POSTE):
         if exclu not in commandes:
             print(f"ÉCHEC {exclu} est écarté mais n'est plus déclaré dans settings.macos.json")
+            echec = True
+        if exclu in json.dumps(plugin):
+            print(f"ÉCHEC {exclu} est propre au poste et ne doit pas être déclaré dans hooks/hooks.json")
             echec = True
 
     if echec:
