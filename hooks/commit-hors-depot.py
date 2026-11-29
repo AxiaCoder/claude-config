@@ -3,15 +3,17 @@
 non commités d'un autre dépôt git qu'elle a écrits.
 
 Lit la transcription de la session et celles de ses sous-agents, relève les fichiers écrits par
-`Write`, `Edit` et `MultiEdit`, et ne garde que ceux d'un autre dépôt git encore non commités.
-Chaque fichier est dit « commitable » si rejouer les écritures de la session sur sa version de
-`HEAD` redonne le fichier sur disque (voir `etat_du_fichier`), « partagé » sinon. Le hook ne commite ni ne pousse rien.
+des appels réussis de `Write`, `Edit` et `MultiEdit`, et ne garde que ceux d'un autre dépôt git
+encore non commités, écrits après le dernier commit qui les touche. Chaque fichier est dit
+« commitable » si rejouer ces écritures sur sa version de `HEAD` redonne le fichier sur disque
+(voir `etat_du_fichier`), « partagé » sinon. Le hook ne commite ni ne pousse rien.
 
 Sortie toujours 0 ; toute erreur laisse passer l'arrêt sans rien écrire.
 """
 
 from __future__ import annotations
 
+import datetime
 import json
 import os
 import pathlib
@@ -64,42 +66,94 @@ def transcriptions(chemin: str) -> list[pathlib.Path]:
     return [principale, *sorted(sous_agents.glob("*.jsonl"))]
 
 
-def ecritures(fichiers: list[pathlib.Path], cwd: str) -> dict[str, list[dict]]:
-    """Rend, par chemin résolu, les entrées des appels `Write`, `Edit` et `MultiEdit` de la session
-    dans les transcriptions données, dans l'ordre où ils ont eu lieu.
+def ecritures(fichiers: list[pathlib.Path], cwd: str) -> dict[str, list[tuple[str | None, dict]]]:
+    """Rend, par chemin résolu, les appels réussis `Write`, `Edit` et `MultiEdit` de la session
+    dans les transcriptions données, chacun en (horodatage `timestamp` de sa ligne ou None,
+    entrée), dans l'ordre où ils ont eu lieu.
 
-    Si chaque appel porte l'horodatage `timestamp` de sa ligne, l'ordre est celui des horodatages ;
-    sinon celui des transcriptions données, chacune lue de haut en bas. Une ligne JSON illisible
-    est sautée ; une transcription illisible lève.
+    Un appel dont le résultat (`tool_result` de même `tool_use_id`) porte `is_error` est écarté.
+    Si chaque appel porte un horodatage, l'ordre est celui des horodatages ; sinon celui des
+    transcriptions données, chacune lue de haut en bas. Une ligne JSON illisible est sautée ; une
+    transcription illisible lève.
     """
-    appels: list[tuple[str | None, str, dict]] = []
+    appels: list[tuple[str | None, str | None, str, dict]] = []
+    en_erreur: set[str] = set()
     for fichier in fichiers:
         for ligne in fichier.read_text(encoding="utf-8", errors="replace").splitlines():
             try:
                 objet = json.loads(ligne)
             except json.JSONDecodeError:
                 continue
-            if not isinstance(objet, dict) or objet.get("type") != "assistant":
+            if not isinstance(objet, dict) or objet.get("type") not in ("assistant", "user"):
                 continue
             contenu = (objet.get("message") or {}).get("content")
             if not isinstance(contenu, list):
                 continue
             horodatage = objet.get("timestamp")
             for bloc in contenu:
-                if not isinstance(bloc, dict) or bloc.get("type") != "tool_use" or bloc.get("name") not in OUTILS_D_ECRITURE:
+                if not isinstance(bloc, dict):
+                    continue
+                if bloc.get("type") == "tool_result" and bloc.get("is_error") is True:
+                    en_erreur.add(str(bloc.get("tool_use_id")))
+                    continue
+                if objet.get("type") != "assistant" or bloc.get("type") != "tool_use" or bloc.get("name") not in OUTILS_D_ECRITURE:
                     continue
                 entree = bloc.get("input") or {}
                 chemin = entree.get("file_path")
                 if not chemin:
                     continue
                 reel = os.path.realpath(os.path.join(cwd, chemin))
-                appels.append((horodatage if isinstance(horodatage, str) else None, reel, entree))
-    if appels and all(horodatage is not None for horodatage, _, _ in appels):
+                identifiant = bloc.get("id")
+                appels.append((horodatage if isinstance(horodatage, str) else None,
+                               str(identifiant) if identifiant is not None else None, reel, entree))
+    appels = [appel for appel in appels if appel[1] is None or appel[1] not in en_erreur]
+    if appels and all(horodatage is not None for horodatage, _, _, _ in appels):
         appels.sort(key=lambda appel: appel[0])
-    trouvees: dict[str, list[dict]] = {}
-    for _, reel, entree in appels:
-        trouvees.setdefault(reel, []).append(entree)
+    trouvees: dict[str, list[tuple[str | None, dict]]] = {}
+    for horodatage, _, reel, entree in appels:
+        trouvees.setdefault(reel, []).append((horodatage, entree))
     return trouvees
+
+
+def en_secondes(horodatage: str | None) -> float | None:
+    """Rend l'horodatage ISO 8601 donné (ex. `2026-11-29T14:35:12.345Z`) en secondes depuis
+    l'époque Unix, ou None s'il est absent ou illisible. Sans fuseau, il est lu en UTC.
+    """
+    if not horodatage:
+        return None
+    try:
+        moment = datetime.datetime.fromisoformat(horodatage.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=datetime.timezone.utc)
+    return moment.timestamp()
+
+
+def date_du_dernier_commit(chemin: str) -> int | None:
+    """Rend la date de commit (secondes Unix) du dernier commit de son dépôt qui touche `chemin`,
+    ou None s'il n'y en a aucun.
+    """
+    dossier, nom = os.path.split(chemin)
+    resultat = lancer_git(dossier, "log", "-1", "--format=%ct", "--", nom)
+    sortie = resultat.stdout.strip()
+    if resultat.returncode != 0 or not sortie.isdigit():
+        return None
+    return int(sortie)
+
+
+def apres_le_dernier_commit(chemin: str, appels: list[tuple[str | None, dict]]) -> list[dict]:
+    """Rend les entrées des appels donnés postérieurs au dernier commit de `chemin` (voir
+    `date_du_dernier_commit`) : horodatage ≥ date du commit + 1 s, une écriture de la même seconde
+    comptant comme commitée. Un appel sans horodatage lisible est gardé ; sans commit, tous le sont.
+    """
+    date_commit = date_du_dernier_commit(chemin)
+    gardees = []
+    for horodatage, entree in appels:
+        secondes = en_secondes(horodatage)
+        if date_commit is None or secondes is None or secondes >= date_commit + 1:
+            gardees.append(entree)
+    return gardees
 
 
 def fins_de_ligne_lf(texte: str) -> str:
@@ -139,18 +193,18 @@ def lignes_comparables(texte: str) -> list[str]:
     return [ligne for ligne in lignes if ligne]
 
 
-def base_du_fichier(chemin: str) -> str | None:
-    """Rend le contenu de `chemin` dans `HEAD` de son dépôt, "" s'il est non suivi ou absent de
-    `HEAD`, ou None s'il n'a rien de non commité.
+def base_du_fichier(chemin: str) -> tuple[str, bool] | None:
+    """Rend le contenu de `chemin` dans `HEAD` de son dépôt et True, ("", False) s'il est non suivi
+    ou absent de `HEAD`, ou None s'il n'a rien de non commité.
     """
     dossier, nom = os.path.split(chemin)
     etat = lancer_git(dossier, "status", "--porcelain", "--untracked-files=all", "--", nom)
     if etat.returncode != 0 or not etat.stdout.strip():
         return None
     if etat.stdout.startswith("??"):
-        return ""
+        return "", False
     commite = lancer_git(dossier, "show", f"HEAD:./{nom}")
-    return commite.stdout if commite.returncode == 0 else ""
+    return (commite.stdout, True) if commite.returncode == 0 else ("", False)
 
 
 def etat_du_fichier(chemin: str, base: str, entrees: list[dict]) -> str:
@@ -165,11 +219,13 @@ def etat_du_fichier(chemin: str, base: str, entrees: list[dict]) -> str:
 def a_commiter(entree: dict) -> dict[str, list[tuple[str, str]]]:
     """Rend, par racine de worktree, les fichiers écrits hors du dépôt de la session et non
     commités, chacun avec son état. Un worktree du dépôt de la session compte comme ce dépôt.
+    Un fichier sans écriture réussie postérieure à son dernier commit n'est pas rendu ; un fichier
+    absent de `HEAD` n'a pas de dernier commit, toutes ses écritures comptent.
     """
     cwd = entree.get("cwd") or os.getcwd()
     identite_session = identite_du_depot(cwd)
     par_depot: dict[str, list[tuple[str, str]]] = {}
-    for chemin, entrees in ecritures(transcriptions(entree["transcript_path"]), cwd).items():
+    for chemin, appels in ecritures(transcriptions(entree["transcript_path"]), cwd).items():
         if not os.path.isfile(chemin):
             continue
         dossier = os.path.dirname(chemin)
@@ -177,8 +233,12 @@ def a_commiter(entree: dict) -> dict[str, list[tuple[str, str]]]:
         if identite is None or identite == identite_session:
             continue
         depot = racine_du_depot(dossier)
-        base = base_du_fichier(chemin)
-        if depot is None or base is None:
+        commite = base_du_fichier(chemin)
+        if depot is None or commite is None:
+            continue
+        base, dans_head = commite
+        entrees = apres_le_dernier_commit(chemin, appels) if dans_head else [e for _, e in appels]
+        if not entrees:
             continue
         par_depot.setdefault(depot, []).append((chemin, etat_du_fichier(chemin, base, entrees)))
     return par_depot

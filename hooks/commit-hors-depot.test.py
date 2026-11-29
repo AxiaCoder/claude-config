@@ -7,6 +7,7 @@ Se lance par : `python3 hooks/commit-hors-depot.test.py`
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import pathlib
@@ -39,11 +40,26 @@ class Bac:
         chemin.write_text(contenu, encoding="utf-8")
         self.consigner({"name": "Write", "input": {"file_path": chemin.as_posix(), "content": contenu}}, transcription)
 
-    def consigner(self, appel: dict, transcription: pathlib.Path | None = None) -> None:
-        """Ajoute à la transcription une ligne assistant portant cet appel d'outil."""
+    def consigner(self, appel: dict, transcription: pathlib.Path | None = None, horodatage: str | None = None) -> None:
+        """Ajoute à la transcription une ligne assistant portant cet appel d'outil, horodatée par
+        `horodatage` (ISO 8601) s'il est donné.
+        """
+        ligne = {"type": "assistant", "message": {"content": [{"type": "tool_use", **appel}]}}
+        self.ajouter_ligne(ligne, transcription, horodatage)
+
+    def refuser(self, identifiant: str, message: str, transcription: pathlib.Path | None = None) -> None:
+        """Ajoute à la transcription le résultat en erreur de l'appel d'outil `identifiant`."""
+        ligne = {"type": "user", "message": {"content": [{
+            "type": "tool_result", "tool_use_id": identifiant, "is_error": True, "content": message,
+        }]}}
+        self.ajouter_ligne(ligne, transcription)
+
+    def ajouter_ligne(self, ligne: dict, transcription: pathlib.Path | None = None, horodatage: str | None = None) -> None:
+        """Ajoute `ligne` à la transcription, avec son champ `timestamp` si `horodatage` est donné."""
         cible = transcription or self.transcription
         cible.parent.mkdir(parents=True, exist_ok=True)
-        ligne = {"type": "assistant", "message": {"content": [{"type": "tool_use", **appel}]}}
+        if horodatage is not None:
+            ligne = {**ligne, "timestamp": horodatage}
         with cible.open("a", encoding="utf-8") as flux:
             flux.write(json.dumps(ligne) + "\n")
 
@@ -61,19 +77,22 @@ class Bac:
         return resultat.returncode, resultat.stdout
 
 
-def git(depot: pathlib.Path, *arguments: str) -> None:
-    """Lance git dans `depot`, sans hook ni signature ; lève si git échoue."""
+def git(depot: pathlib.Path, *arguments: str, env: dict | None = None) -> None:
+    """Lance git dans `depot`, sans hook ni signature, avec `env` ajouté à l'environnement ;
+    lève si git échoue.
+    """
     subprocess.run(
         ["git", "-c", "user.name=essai", "-c", "user.email=essai@example.invalid",
          "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", *arguments],
-        cwd=depot, check=True, capture_output=True,
+        cwd=depot, check=True, capture_output=True, env={**os.environ, **(env or {})},
     )
 
 
-def commiter(depot: pathlib.Path) -> None:
-    """Commite tout ce que le dépôt contient."""
+def commiter(depot: pathlib.Path, date: str | None = None) -> None:
+    """Commite tout ce que le dépôt contient, daté de `date` (ISO 8601) si elle est donnée."""
     git(depot, "add", "-A")
-    git(depot, "commit", "-q", "--no-verify", "-m", "essai")
+    dates = {"GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date} if date else None
+    git(depot, "commit", "-q", "--no-verify", "-m", "essai", env=dates)
 
 
 def raison(sortie: str) -> str:
@@ -508,6 +527,108 @@ def cas_disque_crlf_ecritures_lf_commitable(bac: Bac) -> list[str]:
     return []
 
 
+def cas_edit_en_erreur_non_rejoue_commitable(bac: Bac) -> list[str]:
+    fichier = preparer_fragment(bac, "x\nfoo\ny\nfoo\n", "x\nfoo\ny\nbar\n")
+    bac.consigner({"id": "toolu_refuse", "name": "Edit", "input": {
+        "file_path": fichier.as_posix(), "old_string": "foo", "new_string": "bar",
+    }})
+    bac.refuser("toolu_refuse", "Found 2 matches of the string to replace, but replace_all is false. "
+                "To replace all occurrences, set replace_all to true.")
+    bac.consigner({"id": "toolu_reussi", "name": "Edit", "input": {
+        "file_path": fichier.as_posix(), "old_string": "y\nfoo", "new_string": "y\nbar",
+    }})
+    motif = raison(bac.lancer()[1])
+    if "f.md : commitable" not in motif:
+        return [f"Edit en erreur rejoué comme s'il avait écrit : {motif!r}"]
+    return []
+
+
+def cas_write_en_erreur_seul_non_liste(bac: Bac) -> list[str]:
+    fichier = bac.autre / "LISEZMOI"
+    fichier.write_text("depart\nligne d'un autre\n", encoding="utf-8")
+    bac.consigner({"id": "toolu_refuse", "name": "Write", "input": {
+        "file_path": fichier.as_posix(), "content": "depart\nde la session\n",
+    }})
+    bac.refuser("toolu_refuse", "File has not been read yet. Read it first before writing to it.")
+    code, sortie = bac.lancer()
+    if code != 0 or "LISEZMOI" in raison(sortie):
+        return [f"fichier dont la seule écriture a échoué listé : {sortie!r}"]
+    return []
+
+
+def cas_edit_deja_commite_non_rejoue_commitable(bac: Bac) -> list[str]:
+    fichier = bac.autre / "f.md"
+    fichier.write_text("a\nz\n", encoding="utf-8")
+    commiter(bac.autre, "2026-11-29T10:00:00Z")
+    fichier.write_text("a\nb\nz\n", encoding="utf-8")
+    bac.consigner({"name": "Edit", "input": {
+        "file_path": fichier.as_posix(), "old_string": "a", "new_string": "a\nb",
+    }}, horodatage="2026-11-29T11:00:00.000Z")
+    commiter(bac.autre, "2026-11-29T12:00:00Z")
+    fichier.write_text("a\nb\nz\nc\n", encoding="utf-8")
+    bac.consigner({"name": "Edit", "input": {
+        "file_path": fichier.as_posix(), "old_string": "z", "new_string": "z\nc",
+    }}, horodatage="2026-11-29T13:00:00.000Z")
+    motif = raison(bac.lancer()[1])
+    if "f.md : commitable" not in motif:
+        return [f"Edit antérieur au dernier commit du fichier rejoué une deuxième fois : {motif!r}"]
+    return []
+
+
+def cas_sous_agent_avant_la_principale_commitable(bac: Bac) -> list[str]:
+    fichier = bac.autre / "neuf.md"
+    sous_agent = bac.transcription.with_suffix("") / "subagents" / "agent-1.jsonl"
+    bac.consigner({"name": "Edit", "input": {
+        "file_path": fichier.as_posix(), "old_string": "a", "new_string": "b",
+    }}, horodatage="2026-11-29T14:00:00.000Z")
+    bac.consigner({"name": "Write", "input": {"file_path": fichier.as_posix(), "content": "a\n"}},
+                  sous_agent, horodatage="2026-11-29T13:00:00.000Z")
+    fichier.write_text("b\n", encoding="utf-8")
+    motif = raison(bac.lancer()[1])
+    if "neuf.md : commitable" not in motif:
+        return [f"écriture d'un sous-agent antérieure à celle de la principale rejouée après elle : {motif!r}"]
+    return []
+
+
+def charger_le_hook():
+    """Charge `commit-hors-depot.py` comme module, sans lancer son `main`."""
+    spec = importlib.util.spec_from_file_location("commit_hors_depot", HOOK)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def cas_non_suivi_sans_git_log(bac: Bac) -> list[str]:
+    fichier = bac.autre / "neuf.md"
+    bac.ecrire(fichier, "de la session\n")
+    hook = charger_le_hook()
+    appels_git: list[tuple[str, ...]] = []
+    lancer_git = hook.lancer_git
+
+    def noter(dossier: str, *arguments: str) -> subprocess.CompletedProcess:
+        appels_git.append(arguments)
+        return lancer_git(dossier, *arguments)
+
+    hook.lancer_git = noter
+    ancien_plafond = os.environ.get("GIT_CEILING_DIRECTORIES")
+    os.environ["GIT_CEILING_DIRECTORIES"] = str(bac.base.parent)
+    try:
+        par_depot = hook.a_commiter({"transcript_path": str(bac.transcription), "cwd": str(bac.session)})
+    finally:
+        if ancien_plafond is None:
+            os.environ.pop("GIT_CEILING_DIRECTORIES", None)
+        else:
+            os.environ["GIT_CEILING_DIRECTORIES"] = ancien_plafond
+    defauts = []
+    logs = [arguments for arguments in appels_git if arguments[:1] == ("log",) and "neuf.md" in arguments]
+    if logs:
+        defauts.append(f"`git log` lancé pour un fichier non suivi : {logs!r}")
+    etats = [(pathlib.Path(chemin).name, etat) for fichiers in par_depot.values() for chemin, etat in fichiers]
+    if ("neuf.md", "commitable") not in etats:
+        defauts.append(f"fichier non suivi écrit par la session non listé commitable : {etats!r}")
+    return defauts
+
+
 CAS = (
     ("fichier écrit hors dépôt, non commité : bloqué et listé", cas_non_commite_bloque),
     ("fichier non commité non écrit par la session : non listé", cas_non_ecrit_absent),
@@ -544,6 +665,12 @@ CAS = (
     ("Write d'un fichier suivi complété en fin par un autre : partagé", cas_write_suivi_complete_par_un_autre_partage),
     ("ligne modifiée par un autre avant l'Edit de la session : partagé", cas_modif_etrangere_avant_la_session_partage),
     ("fichier en CRLF, écritures de la session en LF : commitable", cas_disque_crlf_ecritures_lf_commitable),
+    ("Edit en erreur puis Edit réussi : l'Edit en erreur n'est pas rejoué, commitable", cas_edit_en_erreur_non_rejoue_commitable),
+    ("seule écriture du fichier en erreur : non listé", cas_write_en_erreur_seul_non_liste),
+    ("Edit antérieur au dernier commit du fichier : non rejoué, commitable", cas_edit_deja_commite_non_rejoue_commitable),
+    ("sous-agent qui écrit avant la principale : rejoué dans l'ordre des horodatages, commitable",
+     cas_sous_agent_avant_la_principale_commitable),
+    ("fichier non suivi : aucun `git log` lancé pour lui, commitable", cas_non_suivi_sans_git_log),
 )
 
 
