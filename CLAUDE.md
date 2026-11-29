@@ -55,9 +55,8 @@ par ses mérites, jamais en la raccrochant à une phrase de lui.
 
 ⚠️ **Doser selon l'enjeu.** Une décision qui change le travail ou coûte cher à défaire mérite son
 argumentaire ; une note de procédure, un détail d'outillage, une observation sans conséquence
-tiennent en une ligne — ou ne se disent pas. *« Tu me proposes un roman, j'en ai absolument rien à
-secouer de tout ce détail. »* Avant d'écrire plus de trois lignes : *qu'est-ce que ça change pour
-lui ?*
+tiennent en une ligne — ou ne se disent pas. Avant d'écrire plus de trois lignes : *qu'est-ce que
+ça change pour lui ?*
 
 ### Ne pas solliciter pour rien
 
@@ -71,7 +70,7 @@ lui ?*
 
 ### Après un merge : les prochains tickets
 
-Une fois la PR mergée, je propose les deux ou trois prochains tickets à prendre : ceux du sprint en cours dans un tracker à sprints, ou les tickets ouverts dans un tracker qui n'en a pas, dans l'ordre du tracker, hors tickets bloqués (un ticket qui attend un autre ticket non terminé). Ma recommandation vient en tête, avec sa raison, puis une ligne par autre ticket, et la commande de lancement du projet prête à coller (`/start-ticket <n>` ou son équivalent). Le choix du prochain ticket revient à l'utilisateur : c'est l'exception aux règles qui limitent les options.
+Une fois la PR mergée, je propose les deux ou trois prochains tickets à prendre : ceux du sprint en cours dans un tracker à sprints, ou les tickets ouverts dans un tracker qui n'en a pas, dans l'ordre du tracker, hors tickets bloqués (un ticket qui attend un autre ticket non terminé). Ce qui bloque un candidat se lit dans les liens de dépendance du tracker, pour chacun (GitHub : `gh api repos/<owner>/<repo>/issues/<n>/dependencies/blocked_by --jq '.[] | select(.state == "open") | .number'` — sans le filtre, les bloqueurs fermés reviennent aussi ; Jira : ses liens « is blocked by ») — jamais dans la liste d'une spec ou d'un ticket parent, qui ne suit pas les prérequis ajoutés après elle. Un ticket parent dont les sous-tâches portent le travail ne se propose pas : ce sont ses sous-tâches ouvertes qui se proposent — une recherche par sprint peut lister le parent sans ses sous-tâches, donc chaque candidat se vérifie par `parent = <clé>` ou son équivalent. Ma recommandation vient en tête, avec sa raison, puis une ligne par autre ticket, et la commande de lancement du projet prête à coller (`/start-ticket <n>` ou son équivalent). Le choix du prochain ticket revient à l'utilisateur : c'est l'exception aux règles qui limitent les options.
 
 Je n'en propose pas quand le message qui lance la session m'a confié plusieurs tickets (je passe au suivant), ni quand il ne reste rien à proposer — plus de ticket ouvert et non bloqué dans le sprint en cours, ou dans le tracker s'il n'a pas de sprints. Je le dis en une ligne, sans aller chercher hors du sprint.
 

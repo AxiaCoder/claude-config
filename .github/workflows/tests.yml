@@ -1,0 +1,73 @@
+# Lance tous les tests du dépôt sur chaque PR prête à relire et sur chaque push vers main.
+# Les PR s'ouvrent en brouillon (commands/pr.md) : un brouillon ne lance rien,
+# son passage en « prête » (ready_for_review) lance la suite.
+name: Tests
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+
+jobs:
+  tests:
+    # Sur push, l'événement n'a pas de PR : seul le brouillon est écarté.
+    if: github.event_name == 'push' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      # Les tests des hooks git commitent dans des dépôts jetables : le runner n'a pas d'identité git.
+      GIT_AUTHOR_NAME: ci
+      GIT_AUTHOR_EMAIL: ci@example.invalid
+      GIT_COMMITTER_NAME: ci
+      GIT_COMMITTER_EMAIL: ci@example.invalid
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # CLI Claude Code, pour `claude plugin test` des mods. Version épinglée.
+      - name: Installer la CLI Claude Code
+        run: npm install -g @anthropic-ai/claude-code@2.1.332
+
+      # Chaque test tourne, même après un rouge ; l'étape échoue s'il y en a eu au moins un.
+      # Sauté en partie sur le runner, et dit dans sa sortie :
+      # - git-hooks/garde-secrets.test.sh : l'essai réel avec betterleaks (binaire absent du runner).
+      #   Le reste du fichier tourne.
+      - name: Lancer les tests
+        run: |
+          rouges=""
+          lancer() {
+            echo "::group::$*"
+            if "$@"; then
+              echo "::endgroup::"
+            else
+              echo "::endgroup::"
+              echo "::error::rouge : $*"
+              rouges="$rouges
+            $*"
+            fi
+          }
+          lancer sh scripts/install.test.sh
+          lancer sh git-hooks/relais.test.sh
+          lancer sh git-hooks/pre-push.test.sh
+          lancer sh git-hooks/garde-public.test.sh
+          lancer sh git-hooks/garde-secrets.test.sh
+          lancer python3 hooks/guardrail.test.py
+          lancer python3 hooks/garde-push.test.py
+          lancer python3 hooks/statusline.test.py
+          lancer python3 hooks/collecteur-agents.test.py
+          lancer python3 scripts/verifier-les-ecrits.test.py
+          lancer python3 scripts/tests-en-ci.test.py
+          lancer python3 skills/avant-d-automatiser/scripts/choisir_la_forme.test.py
+          lancer python3 skills/avant-d-automatiser/scripts/score_constraints.test.py
+          lancer claude plugin test mods/signal
+          lancer claude plugin test mods/open-question
+          if [ -n "$rouges" ]; then
+            echo "Tests rouges :$rouges"
+            exit 1
+          fi
