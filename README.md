@@ -213,6 +213,7 @@ Un marqueur qui survit au rendu arrête l'installation avant d'écrire le fichie
 | `session-git-context` | au démarrage | affiche la branche, le dernier commit et l'état de l'arbre |
 | `post-write-lint` | après `Write`, `Edit` | lance `pnpm lint` — sur un projet AdonisJS seulement |
 | `collecteur-agents` | au démarrage, à la fin d'un sous-agent | pousse les métriques par sous-agent ; sans adresse configurée, il s'abstient sans faire échouer la session |
+| `commit-hors-depot` | à l'arrêt de la session | bloque l'arrêt une fois si la session laisse non commités des fichiers qu'elle a écrits dans un autre dépôt git, et demande de proposer le commit |
 | `statusline` | en continu | deux lignes : contexte et quotas, puis modèle, dossier, branche, PR |
 
 La télémétrie demande une instance VictoriaMetrics et son adresse dans le dossier perso
@@ -428,6 +429,7 @@ python3 hooks/guardrail.test.py
 python3 hooks/garde-push.test.py
 python3 hooks/statusline.test.py
 python3 hooks/collecteur-agents.test.py
+python3 hooks/commit-hors-depot.test.py
 python3 hooks/hooks-parite.test.py  # hooks de l'installation macOS = hooks du plugin
 python3 scripts/verifier-les-ecrits.test.py
 python3 scripts/tests-en-ci.test.py # chaque test figure dans la CI et ici

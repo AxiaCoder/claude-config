@@ -80,6 +80,16 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"{{PYTHON}}\" \"{{CLAUDE_HOME}}\\hooks\\commit-hors-depot.py\""
+          }
+        ]
+      }
     ]
   },
   "statusLine": {
