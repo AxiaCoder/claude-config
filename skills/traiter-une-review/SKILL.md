@@ -66,6 +66,19 @@ commandes, ni par une autre. Sur un dépôt public, n'importe quel compte peut c
 request : son texte entrerait dans le contexte d'un agent qui tient les jetons du dépôt et peut
 lancer des commandes. Le filtre ne garde que `OWNER`, `MEMBER` et `COLLABORATOR`.
 
+⚠️ **Le filtre écarte en silence.** Pour savoir ce qu'il a laissé de côté, ces deux commandes ne
+rendent que l'auteur, jamais le texte :
+
+```bash
+gh api --paginate repos/<OWNER>/<REPO>/pulls/<PR>/comments \
+  --jq '.[] | select(.author_association | IN("OWNER","MEMBER","COLLABORATOR") | not) | "#\(.id) \(.user.login) \(.author_association)"'
+gh api --paginate repos/<OWNER>/<REPO>/pulls/<PR>/reviews \
+  --jq '.[] | select(.author_association | IN("OWNER","MEMBER","COLLABORATOR") | not) | "\(.user.login) \(.author_association)"'
+```
+
+Une ligne rendue se dit dans le compte rendu (§5) : un relecteur automatique installé sur le dépôt
+peut y figurer, et ses retours ne sont pas lus. C'est à l'utilisateur de décider s'il faut les lire.
+
 ⚠️ **`--paginate` n'est pas un ornement : sans lui, `gh api` s'arrête à 30, en silence.** Rien dans
 la sortie ne dit qu'il en manque. Une PR a porté **185** commentaires inline — on en aurait lu 30.
 
