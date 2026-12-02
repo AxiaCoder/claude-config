@@ -72,22 +72,21 @@ class Bac:
         return resultat.returncode, resultat.stdout
 
 
-def git(depot: pathlib.Path, *arguments: str, env: dict | None = None) -> None:
-    """Lance git dans `depot`, sans hook ni signature, avec `env` ajouté à l'environnement ;
+def git(depot: pathlib.Path, *arguments: str) -> None:
+    """Lance git dans `depot`, sans hook ni signature ;
     lève si git échoue.
     """
     subprocess.run(
         ["git", "-c", "user.name=essai", "-c", "user.email=essai@example.invalid",
          "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", *arguments],
-        cwd=depot, check=True, capture_output=True, env={**os.environ, **(env or {})},
+        cwd=depot, check=True, capture_output=True,
     )
 
 
-def commiter(depot: pathlib.Path, date: str | None = None) -> None:
-    """Commite tout ce que le dépôt contient, daté de `date` (ISO 8601) si elle est donnée."""
+def commiter(depot: pathlib.Path) -> None:
+    """Commite tout ce que le dépôt contient."""
     git(depot, "add", "-A")
-    dates = {"GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date} if date else None
-    git(depot, "commit", "-q", "--no-verify", "-m", "essai", env=dates)
+    git(depot, "commit", "-q", "--no-verify", "-m", "essai")
 
 
 def raison(sortie: str) -> str:
@@ -411,12 +410,12 @@ def cas_write_en_erreur_seul_non_liste(bac: Bac) -> list[str]:
 def cas_ecriture_apres_le_dernier_commit_listee(bac: Bac) -> list[str]:
     fichier = bac.autre / "f.md"
     fichier.write_text("a\nz\n", encoding="utf-8")
-    commiter(bac.autre, "2026-11-29T10:00:00Z")
+    commiter(bac.autre)
     fichier.write_text("a\nb\nz\n", encoding="utf-8")
     bac.consigner({"name": "Edit", "input": {
         "file_path": fichier.as_posix(), "old_string": "a", "new_string": "a\nb",
     }})
-    commiter(bac.autre, "2026-11-29T12:00:00Z")
+    commiter(bac.autre)
     fichier.write_text("a\nb\nz\nc\n", encoding="utf-8")
     bac.consigner({"name": "Edit", "input": {
         "file_path": fichier.as_posix(), "old_string": "z", "new_string": "z\nc",
@@ -431,7 +430,7 @@ def cas_ecriture_commitee_puis_modif_etrangere_listee(bac: Bac) -> list[str]:
     fichier = bac.autre / "f.md"
     fichier.write_text("a\nb\n", encoding="utf-8")
     bac.consigner({"name": "Write", "input": {"file_path": fichier.as_posix(), "content": "a\nb\n"}})
-    commiter(bac.autre, "2026-11-29T12:00:00Z")
+    commiter(bac.autre)
     fichier.write_text("a\nb\nc d'un autre\n", encoding="utf-8")
     motif = raison(bac.lancer()[1])
     if "f.md" not in motif:
@@ -442,13 +441,13 @@ def cas_ecriture_commitee_puis_modif_etrangere_listee(bac: Bac) -> list[str]:
 def cas_commit_partiel_d_un_autre_liste(bac: Bac) -> list[str]:
     fichier = bac.autre / "f.md"
     fichier.write_text("a\nx\nz\n", encoding="utf-8")
-    commiter(bac.autre, "2026-11-29T10:00:00Z")
+    commiter(bac.autre)
     fichier.write_text("a\nb\nx\nz\n", encoding="utf-8")
     bac.consigner({"name": "Edit", "input": {
         "file_path": fichier.as_posix(), "old_string": "a", "new_string": "a\nb",
     }})
     fichier.write_text("a\ny\nz\n", encoding="utf-8")
-    commiter(bac.autre, "2026-11-29T12:00:00Z")
+    commiter(bac.autre)
     fichier.write_text("a\nb\ny\nz\n", encoding="utf-8")
     motif = raison(bac.lancer()[1])
     if "f.md" not in motif:
