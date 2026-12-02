@@ -107,8 +107,7 @@ def cas_non_commite_bloque(bac: Bac) -> list[str]:
     fichier = bac.autre / "notes" / "neuf.md"
     bac.ecrire(fichier, "ligne de la session\n")
     code, sortie = bac.lancer()
-    motif = raison(sortie)
-    if code != 0 or "neuf.md : commitable" not in motif:
+    if code != 0 or "neuf.md" not in raison(sortie):
         return [f"fichier non commité non signalé (code {code}) : {sortie!r}"]
     return []
 
@@ -131,7 +130,7 @@ def cas_commite_absent(bac: Bac) -> list[str]:
     return []
 
 
-def cas_partage(bac: Bac) -> list[str]:
+def cas_modifie_par_un_autre_liste_avec_consigne(bac: Bac) -> list[str]:
     fichier = bac.autre / "LISEZMOI"
     fichier.write_text("depart\nligne de la session\nligne d'un autre\n", encoding="utf-8")
     bac.consigner({"name": "Edit", "input": {
@@ -139,12 +138,15 @@ def cas_partage(bac: Bac) -> list[str]:
         "new_string": "depart\nligne de la session\n", "replace_all": False,
     }})
     motif = raison(bac.lancer()[1])
-    if "LISEZMOI : partagé" not in motif:
-        return [f"fichier partagé non reconnu : {motif!r}"]
-    return []
+    defauts = []
+    if "LISEZMOI" not in motif:
+        defauts.append(f"fichier écrit par la session et modifié par un autre non listé : {motif!r}")
+    if "`git diff`" not in motif or "seules lignes de cette session" not in motif:
+        defauts.append(f"le message ne demande pas de lire le diff pour ne commiter que les lignes de la session : {motif!r}")
+    return defauts
 
 
-def cas_multiedit_commitable(bac: Bac) -> list[str]:
+def cas_multiedit_liste(bac: Bac) -> list[str]:
     fichier = bac.autre / "LISEZMOI"
     fichier.write_text("depart\nun\ndeux\n", encoding="utf-8")
     bac.consigner({"name": "MultiEdit", "input": {"file_path": fichier.as_posix(), "edits": [
@@ -152,8 +154,8 @@ def cas_multiedit_commitable(bac: Bac) -> list[str]:
         {"old_string": "un\n", "new_string": "un\ndeux\n"},
     ]}})
     motif = raison(bac.lancer()[1])
-    if "LISEZMOI : commitable" not in motif:
-        return [f"MultiEdit de la session non reconnu comme commitable : {motif!r}"]
+    if "LISEZMOI" not in motif:
+        return [f"fichier écrit par MultiEdit non listé : {motif!r}"]
     return []
 
 
@@ -257,20 +259,8 @@ def cas_lien_et_chemin_reel_fusionnes(bac: Bac) -> list[str] | None:
         "new_string": "par le lien\npar le chemin reel\n",
     }})
     motif = raison(bac.lancer()[1])
-    if motif.count("double.md") != 1 or "double.md : commitable" not in motif:
+    if motif.count("double.md") != 1:
         return [f"fichier écrit par un lien et par son chemin réel non fusionné : {motif!r}"]
-    return []
-
-
-def cas_edit_commitable(bac: Bac) -> list[str]:
-    fichier = bac.autre / "LISEZMOI"
-    fichier.write_text("depart\najout\n", encoding="utf-8")
-    bac.consigner({"name": "Edit", "input": {
-        "file_path": fichier.as_posix(), "old_string": "depart\n", "new_string": "depart\najout\n",
-    }})
-    motif = raison(bac.lancer()[1])
-    if "LISEZMOI : commitable" not in motif:
-        return [f"Edit de la session non reconnu comme commitable : {motif!r}"]
     return []
 
 
@@ -281,70 +271,6 @@ def cas_worktree_de_la_session(bac: Bac) -> list[str]:
     code, sortie = bac.lancer()
     if code != 0 or sortie.strip():
         return [f"fichier d'un worktree du dépôt de la session signalé : {sortie!r}"]
-    return []
-
-
-def preparer_fragment(bac: Bac, commite: str, sur_disque: str) -> pathlib.Path:
-    """Commite `commite` dans `f.md` de l'autre dépôt, puis y écrit `sur_disque` sans commiter."""
-    fichier = bac.autre / "f.md"
-    fichier.write_text(commite, encoding="utf-8")
-    commiter(bac.autre)
-    fichier.write_text(sur_disque, encoding="utf-8")
-    return fichier
-
-
-def cas_edit_fragment_commitable(bac: Bac) -> list[str]:
-    fichier = preparer_fragment(bac, "x = foo + 1\n", "x = bar + 1\n")
-    bac.consigner({"name": "Edit", "input": {
-        "file_path": fichier.as_posix(), "old_string": "foo", "new_string": "bar",
-    }})
-    motif = raison(bac.lancer()[1])
-    if "f.md : commitable" not in motif:
-        return [f"Edit d'un fragment de ligne non reconnu comme commitable : {motif!r}"]
-    return []
-
-
-def cas_edit_fragment_ligne_retouchee_partage(bac: Bac) -> list[str]:
-    fichier = preparer_fragment(bac, "x = foo + 1\n", "x = bar + 2\n")
-    bac.consigner({"name": "Edit", "input": {
-        "file_path": fichier.as_posix(), "old_string": "foo", "new_string": "bar",
-    }})
-    motif = raison(bac.lancer()[1])
-    if "f.md : partagé" not in motif:
-        return [f"ligne retouchée par un autre après un Edit de fragment non reconnue partagée : {motif!r}"]
-    return []
-
-
-def cas_edit_multiligne_bords_fragments_commitable(bac: Bac) -> list[str]:
-    fichier = preparer_fragment(bac, "a = foo1\nmilieu\nb = 2 fin\n", "a = bar1\nnouveau\nb = 3 fin\n")
-    bac.consigner({"name": "Edit", "input": {
-        "file_path": fichier.as_posix(), "old_string": "foo1\nmilieu\nb = 2", "new_string": "bar1\nnouveau\nb = 3",
-    }})
-    motif = raison(bac.lancer()[1])
-    if "f.md : commitable" not in motif:
-        return [f"Edit multi-lignes aux bords fragmentaires non reconnu comme commitable : {motif!r}"]
-    return []
-
-
-def cas_non_suivi_partage(bac: Bac) -> list[str]:
-    fichier = bac.autre / "neuf.md"
-    bac.ecrire(fichier, "de la session\n")
-    fichier.write_text("de la session\najoute par un autre\n", encoding="utf-8")
-    motif = raison(bac.lancer()[1])
-    if "neuf.md : partagé" not in motif:
-        return [f"fichier non suivi complété par un autre non reconnu partagé : {motif!r}"]
-    return []
-
-
-def cas_blancs_de_fin_ignores(bac: Bac) -> list[str]:
-    fichier = bac.autre / "LISEZMOI"
-    fichier.write_text("depart\nligne   \n\nautre ligne\n", encoding="utf-8")
-    bac.consigner({"name": "Edit", "input": {
-        "file_path": fichier.as_posix(), "old_string": "depart\n", "new_string": "depart\nligne\nautre ligne\n",
-    }})
-    motif = raison(bac.lancer()[1])
-    if "LISEZMOI : commitable" not in motif:
-        return [f"blancs de fin ou ligne vide comptés comme lignes étrangères : {motif!r}"]
     return []
 
 
@@ -411,138 +337,6 @@ def cas_ligne_non_assistant_ignoree(bac: Bac) -> list[str]:
     return []
 
 
-MEMOIRE_ECRITE = (
-    "---\nname: verifier-le-fil\ndescription: Après un post, lire le fil\n"
-    "metadata:\n  type: feedback\n---\n\nCorps de la mémoire.\n"
-)
-MEMOIRE_SUR_DISQUE = (
-    "---\nname: verifier-le-fil\ndescription: \"Après un post, lire le fil\"\n"
-    "metadata:\n  node_type: memory\n  type: feedback\n"
-    "  originSessionId: 66258e57-0000-0000-0000-000000000000\n"
-    "  modified: 2026-11-28T23:19:42.214Z\n---\n\nCorps de la mémoire.\n"
-)
-
-
-def cas_entete_reecrit_commitable(bac: Bac) -> list[str]:
-    fichier = bac.autre / "memoire" / "verifier-le-fil.md"
-    bac.ecrire(fichier, MEMOIRE_ECRITE)
-    fichier.write_text(MEMOIRE_SUR_DISQUE, encoding="utf-8")
-    motif = raison(bac.lancer()[1])
-    if "verifier-le-fil.md : commitable" not in motif:
-        return [f"en-tête YAML réécrit après le Write compté comme lignes étrangères : {motif!r}"]
-    return []
-
-
-def cas_entete_reecrit_corps_etranger_partage(bac: Bac) -> list[str]:
-    fichier = bac.autre / "memoire" / "verifier-le-fil.md"
-    bac.ecrire(fichier, MEMOIRE_ECRITE)
-    fichier.write_text(MEMOIRE_SUR_DISQUE + "ligne d'un autre\n", encoding="utf-8")
-    motif = raison(bac.lancer()[1])
-    if "verifier-le-fil.md : partagé" not in motif:
-        return [f"ligne étrangère dans le corps sous un en-tête non reconnue partagée : {motif!r}"]
-    return []
-
-
-def cas_edits_successifs_meme_ligne_commitable(bac: Bac) -> list[str]:
-    fichier = preparer_fragment(bac, "x = foo + 1\n", "x = baz + 1\n")
-    for ancien, nouveau in (("foo", "bar"), ("bar", "baz")):
-        bac.consigner({"name": "Edit", "input": {
-            "file_path": fichier.as_posix(), "old_string": ancien, "new_string": nouveau,
-        }})
-    motif = raison(bac.lancer()[1])
-    if "f.md : commitable" not in motif:
-        return [f"deux Edit successifs sur la même ligne non reconnus commitables : {motif!r}"]
-    return []
-
-
-def cas_edit_replace_all_commitable(bac: Bac) -> list[str]:
-    fichier = preparer_fragment(bac, "x = foo + foo\n", "x = bar + bar\n")
-    bac.consigner({"name": "Edit", "input": {
-        "file_path": fichier.as_posix(), "old_string": "foo", "new_string": "bar", "replace_all": True,
-    }})
-    motif = raison(bac.lancer()[1])
-    if "f.md : commitable" not in motif:
-        return [f"Edit replace_all sur plusieurs occurrences d'une ligne non reconnu commitable : {motif!r}"]
-    return []
-
-
-def cas_edit_fragment_coupe_la_ligne_commitable(bac: Bac) -> list[str]:
-    fichier = preparer_fragment(bac, "x = foo + 1\n", "x = bar\nbaz + 1\n")
-    bac.consigner({"name": "Edit", "input": {
-        "file_path": fichier.as_posix(), "old_string": "foo", "new_string": "bar\nbaz",
-    }})
-    motif = raison(bac.lancer()[1])
-    if "f.md : commitable" not in motif:
-        return [f"Edit d'un fragment remplacé par plusieurs lignes non reconnu commitable : {motif!r}"]
-    return []
-
-
-def cas_edit_apres_commit_de_la_session_commitable(bac: Bac) -> list[str]:
-    fichier = preparer_fragment(bac, "x = foo + 1\n", "x = bar + 1\n")
-    bac.consigner({"name": "Edit", "input": {
-        "file_path": fichier.as_posix(), "old_string": "foo", "new_string": "bar",
-    }})
-    commiter(bac.autre)
-    fichier.write_text("x = baz + 1\n", encoding="utf-8")
-    bac.consigner({"name": "Edit", "input": {
-        "file_path": fichier.as_posix(), "old_string": "bar", "new_string": "baz",
-    }})
-    motif = raison(bac.lancer()[1])
-    if "f.md : commitable" not in motif:
-        return [f"Edit sur une ligne déjà commitée par la session non reconnu commitable : {motif!r}"]
-    return []
-
-
-def cas_write_suivi_complete_par_un_autre_partage(bac: Bac) -> list[str]:
-    fichier = bac.autre / "LISEZMOI"
-    bac.ecrire(fichier, "depart\nde la session\n")
-    with fichier.open("a", encoding="utf-8") as flux:
-        flux.write("ajoute par un autre\n")
-    motif = raison(bac.lancer()[1])
-    if "LISEZMOI : partagé" not in motif:
-        return [f"Write complété en fin par un autre non reconnu partagé : {motif!r}"]
-    return []
-
-
-def cas_modif_etrangere_avant_la_session_partage(bac: Bac) -> list[str]:
-    fichier = preparer_fragment(bac, "a\nb\n", "a etranger\nb\n")
-    fichier.write_text("a etranger\nb session\n", encoding="utf-8")
-    bac.consigner({"name": "Edit", "input": {
-        "file_path": fichier.as_posix(), "old_string": "b\n", "new_string": "b session\n",
-    }})
-    motif = raison(bac.lancer()[1])
-    if "f.md : partagé" not in motif:
-        return [f"ligne modifiée par un autre avant l'Edit de la session non reconnue partagée : {motif!r}"]
-    return []
-
-
-def cas_disque_crlf_ecritures_lf_commitable(bac: Bac) -> list[str]:
-    fichier = preparer_fragment(bac, "depart\r\n", "depart\r\najout\r\n")
-    bac.consigner({"name": "Edit", "input": {
-        "file_path": fichier.as_posix(), "old_string": "depart", "new_string": "depart\najout",
-    }})
-    motif = raison(bac.lancer()[1])
-    if "f.md : commitable" not in motif:
-        return [f"fichier en CRLF écrit par la session en LF non reconnu commitable : {motif!r}"]
-    return []
-
-
-def cas_edit_en_erreur_non_rejoue_commitable(bac: Bac) -> list[str]:
-    fichier = preparer_fragment(bac, "x\nfoo\ny\nfoo\n", "x\nfoo\ny\nbar\n")
-    bac.consigner({"id": "toolu_refuse", "name": "Edit", "input": {
-        "file_path": fichier.as_posix(), "old_string": "foo", "new_string": "bar",
-    }})
-    bac.refuser("toolu_refuse", "Found 2 matches of the string to replace, but replace_all is false. "
-                "To replace all occurrences, set replace_all to true.")
-    bac.consigner({"id": "toolu_reussi", "name": "Edit", "input": {
-        "file_path": fichier.as_posix(), "old_string": "y\nfoo", "new_string": "y\nbar",
-    }})
-    motif = raison(bac.lancer()[1])
-    if "f.md : commitable" not in motif:
-        return [f"Edit en erreur rejoué comme s'il avait écrit : {motif!r}"]
-    return []
-
-
 def cas_write_en_erreur_seul_non_liste(bac: Bac) -> list[str]:
     fichier = bac.autre / "LISEZMOI"
     fichier.write_text("depart\nligne d'un autre\n", encoding="utf-8")
@@ -556,7 +350,7 @@ def cas_write_en_erreur_seul_non_liste(bac: Bac) -> list[str]:
     return []
 
 
-def cas_edit_deja_commite_non_rejoue_commitable(bac: Bac) -> list[str]:
+def cas_ecriture_apres_le_dernier_commit_listee(bac: Bac) -> list[str]:
     fichier = bac.autre / "f.md"
     fichier.write_text("a\nz\n", encoding="utf-8")
     commiter(bac.autre, "2026-11-29T10:00:00Z")
@@ -570,42 +364,8 @@ def cas_edit_deja_commite_non_rejoue_commitable(bac: Bac) -> list[str]:
         "file_path": fichier.as_posix(), "old_string": "z", "new_string": "z\nc",
     }}, horodatage="2026-11-29T13:00:00.000Z")
     motif = raison(bac.lancer()[1])
-    if "f.md : commitable" not in motif:
-        return [f"Edit antérieur au dernier commit du fichier rejoué une deuxième fois : {motif!r}"]
-    return []
-
-
-def preparer_commit_partiel_d_un_autre(bac: Bac) -> pathlib.Path:
-    """`f.md` commité à `a x z` (10:00Z), Edit de la session `a` → `a b` (11:00Z), puis un autre
-    change `x` en `y` et commite ce seul changement (12:00Z) ; le disque garde la ligne `b`.
-    """
-    fichier = bac.autre / "f.md"
-    fichier.write_text("a\nx\nz\n", encoding="utf-8")
-    commiter(bac.autre, "2026-11-29T10:00:00Z")
-    fichier.write_text("a\nb\nx\nz\n", encoding="utf-8")
-    bac.consigner({"name": "Edit", "input": {
-        "file_path": fichier.as_posix(), "old_string": "a", "new_string": "a\nb",
-    }}, horodatage="2026-11-29T11:00:00.000Z")
-    fichier.write_text("a\ny\nz\n", encoding="utf-8")
-    commiter(bac.autre, "2026-11-29T12:00:00Z")
-    fichier.write_text("a\nb\ny\nz\n", encoding="utf-8")
-    return fichier
-
-
-def cas_commit_partiel_d_un_autre_commitable(bac: Bac) -> list[str]:
-    preparer_commit_partiel_d_un_autre(bac)
-    motif = raison(bac.lancer()[1])
-    if "f.md : commitable" not in motif:
-        return [f"ligne de la session restée hors d'un commit partiel d'un autre non reconnue commitable : {motif!r}"]
-    return []
-
-
-def cas_commit_partiel_d_un_autre_reste_etranger_partage(bac: Bac) -> list[str]:
-    fichier = preparer_commit_partiel_d_un_autre(bac)
-    fichier.write_text("a\nb\ny\nz\nw\n", encoding="utf-8")
-    motif = raison(bac.lancer()[1])
-    if "f.md : partagé" not in motif:
-        return [f"ligne de la session et ligne d'un autre hors d'un commit partiel non reconnues partagé : {motif!r}"]
+    if "f.md" not in motif:
+        return [f"fichier réécrit par la session après son dernier commit non listé : {motif!r}"]
     return []
 
 
@@ -618,86 +378,7 @@ def cas_ecriture_commitee_puis_modif_etrangere_non_liste(bac: Bac) -> list[str]:
     fichier.write_text("a\nb\nc d'un autre\n", encoding="utf-8")
     code, sortie = bac.lancer()
     if code != 0 or "f.md" in raison(sortie):
-        return [f"fichier commité entier puis modifié par un autre seul listé : {sortie!r}"]
-    return []
-
-
-def preparer_suppression_puis_ligne_d_un_autre(bac: Bac, ancien: str, nouveau: str) -> pathlib.Path:
-    """`f.md` commité à `a b c` (10:00Z), Edit de la session `ancien` → `nouveau` qui retire `b`
-    (11:00Z), puis un autre ajoute une ligne sans commiter ; le disque porte `a c w`.
-    """
-    fichier = bac.autre / "f.md"
-    fichier.write_text("a\nb\nc\n", encoding="utf-8")
-    commiter(bac.autre, "2026-11-29T10:00:00Z")
-    bac.consigner({"name": "Edit", "input": {
-        "file_path": fichier.as_posix(), "old_string": ancien, "new_string": nouveau,
-    }}, horodatage="2026-11-29T11:00:00.000Z")
-    fichier.write_text("a\nc\nw d'un autre\n", encoding="utf-8")
-    return fichier
-
-
-def cas_suppression_seule_puis_ligne_d_un_autre_partage(bac: Bac) -> list[str]:
-    preparer_suppression_puis_ligne_d_un_autre(bac, "b\n", "")
-    motif = raison(bac.lancer()[1])
-    if "f.md : partagé" not in motif:
-        return [f"Edit qui ne fait que supprimer, puis ligne d'un autre non commitée, non reconnus partagé : {motif!r}"]
-    return []
-
-
-def cas_suppression_avec_contexte_puis_ligne_d_un_autre_partage(bac: Bac) -> list[str]:
-    preparer_suppression_puis_ligne_d_un_autre(bac, "a\nb\nc", "a\nc")
-    motif = raison(bac.lancer()[1])
-    if "f.md : partagé" not in motif:
-        return [f"Edit qui supprime une ligne entre deux lignes de contexte, puis ligne d'un autre non commitée, "
-                f"non reconnus partagé : {motif!r}"]
-    return []
-
-
-def preparer_ecritures_qui_redonnent_head(bac: Bac, appels: list[dict]) -> pathlib.Path:
-    """`f.md` commité à `a b c` (10:00Z), écritures `appels` de la session (à partir de 11:00Z) qui
-    le ramènent à ce contenu, puis un autre ajoute une ligne sans commiter ; le disque porte `a b c w`.
-    """
-    fichier = bac.autre / "f.md"
-    fichier.write_text("a\nb\nc\n", encoding="utf-8")
-    commiter(bac.autre, "2026-11-29T10:00:00Z")
-    for minute, appel in enumerate(appels):
-        bac.consigner({**appel, "input": {"file_path": fichier.as_posix(), **appel["input"]}},
-                      horodatage=f"2026-11-29T11:{minute:02d}:00.000Z")
-    fichier.write_text("a\nb\nc\nw d'un autre\n", encoding="utf-8")
-    return fichier
-
-
-def cas_edit_aller_retour_puis_ligne_d_un_autre_non_liste(bac: Bac) -> list[str]:
-    preparer_ecritures_qui_redonnent_head(bac, [
-        {"name": "Edit", "input": {"old_string": "b", "new_string": "x"}},
-        {"name": "Edit", "input": {"old_string": "x", "new_string": "b"}},
-    ])
-    code, sortie = bac.lancer()
-    if code != 0 or "f.md" in raison(sortie):
-        return [f"Edit aller-retour qui redonne HEAD, puis ligne d'un autre, listé : {sortie!r}"]
-    return []
-
-
-def cas_write_egal_a_head_puis_ligne_d_un_autre_non_liste(bac: Bac) -> list[str]:
-    preparer_ecritures_qui_redonnent_head(bac, [{"name": "Write", "input": {"content": "a\nb\nc\n"}}])
-    code, sortie = bac.lancer()
-    if code != 0 or "f.md" in raison(sortie):
-        return [f"Write identique à HEAD, puis ligne d'un autre, listé : {sortie!r}"]
-    return []
-
-
-def cas_sous_agent_avant_la_principale_commitable(bac: Bac) -> list[str]:
-    fichier = bac.autre / "neuf.md"
-    sous_agent = bac.transcription.with_suffix("") / "subagents" / "agent-1.jsonl"
-    bac.consigner({"name": "Edit", "input": {
-        "file_path": fichier.as_posix(), "old_string": "a", "new_string": "b",
-    }}, horodatage="2026-11-29T14:00:00.000Z")
-    bac.consigner({"name": "Write", "input": {"file_path": fichier.as_posix(), "content": "a\n"}},
-                  sous_agent, horodatage="2026-11-29T13:00:00.000Z")
-    fichier.write_text("b\n", encoding="utf-8")
-    motif = raison(bac.lancer()[1])
-    if "neuf.md : commitable" not in motif:
-        return [f"écriture d'un sous-agent antérieure à celle de la principale rejouée après elle : {motif!r}"]
+        return [f"fichier commité par la session puis modifié par un autre seul listé : {sortie!r}"]
     return []
 
 
@@ -734,9 +415,9 @@ def cas_non_suivi_sans_git_log(bac: Bac) -> list[str]:
     logs = [arguments for arguments in appels_git if arguments[:1] == ("log",) and "neuf.md" in arguments]
     if logs:
         defauts.append(f"`git log` lancé pour un fichier non suivi : {logs!r}")
-    etats = [(pathlib.Path(chemin).name, etat) for fichiers in par_depot.values() for chemin, etat in fichiers]
-    if ("neuf.md", "commitable") not in etats:
-        defauts.append(f"fichier non suivi écrit par la session non listé commitable : {etats!r}")
+    noms = [pathlib.Path(chemin).name for fichiers in par_depot.values() for chemin in fichiers]
+    if "neuf.md" not in noms:
+        defauts.append(f"fichier non suivi écrit par la session non listé : {noms!r}")
     return defauts
 
 
@@ -744,8 +425,9 @@ CAS = (
     ("fichier écrit hors dépôt, non commité : bloqué et listé", cas_non_commite_bloque),
     ("fichier non commité non écrit par la session : non listé", cas_non_ecrit_absent),
     ("fichier écrit puis commité : non listé", cas_commite_absent),
-    ("fichier écrit par la session et modifié par un autre : partagé", cas_partage),
-    ("MultiEdit dont toutes les lignes viennent de la session : commitable", cas_multiedit_commitable),
+    ("fichier écrit par la session et modifié par un autre : listé, consigne de lire le diff",
+     cas_modifie_par_un_autre_liste_avec_consigne),
+    ("fichier écrit par MultiEdit : listé", cas_multiedit_liste),
     ("stop_hook_active vrai : passe", cas_stop_hook_active),
     ("fichier hors de tout dépôt git : ignoré", cas_hors_depot_ignore),
     ("erreur du hook : passe", cas_erreurs_passent),
@@ -754,47 +436,18 @@ CAS = (
     ("écriture par un lien vers un autre dépôt : relevée", cas_lien),
     ("écriture par un lien vers le dépôt de la session : non listée", cas_lien_vers_la_session),
     ("même fichier écrit par un lien et par son chemin réel : une seule entrée", cas_lien_et_chemin_reel_fusionnes),
-    ("Edit dont toutes les lignes viennent de la session : commitable", cas_edit_commitable),
     ("fichier d'un worktree du dépôt de la session : non listé", cas_worktree_de_la_session),
-    ("Edit d'un fragment de ligne : commitable", cas_edit_fragment_commitable),
-    ("Edit d'un fragment, ligne retouchée ensuite par un autre : partagé", cas_edit_fragment_ligne_retouchee_partage),
-    ("Edit multi-lignes dont la 1re et la dernière ligne sont des fragments : commitable", cas_edit_multiligne_bords_fragments_commitable),
-    ("fichier non suivi complété par un autre : partagé", cas_non_suivi_partage),
-    ("blancs de fin et lignes vides : ignorés dans la comparaison", cas_blancs_de_fin_ignores),
     ("fichier seulement lu : non listé", cas_lecture_non_listee),
     ("chemin relatif : résolu depuis le cwd de la session", cas_chemin_relatif),
     ("ligne illisible de la transcription : sautée", cas_ligne_illisible_sautee),
     ("fichier hors dépôt à côté d'un autre : ne masque pas l'autre", cas_hors_depot_ne_masque_pas),
     ("fichier écrit puis supprimé : non listé", cas_fichier_supprime_absent),
     ("appel d'outil hors message assistant : ignoré", cas_ligne_non_assistant_ignoree),
-    ("en-tête YAML réécrit après le Write : commitable", cas_entete_reecrit_commitable),
-    ("ligne étrangère dans le corps sous un en-tête : partagé", cas_entete_reecrit_corps_etranger_partage),
-    ("deux Edit successifs sur la même ligne : commitable", cas_edits_successifs_meme_ligne_commitable),
-    ("Edit replace_all sur deux occurrences d'une ligne : commitable", cas_edit_replace_all_commitable),
-    ("Edit d'un fragment remplacé par deux lignes : commitable", cas_edit_fragment_coupe_la_ligne_commitable),
-    ("Edit sur une ligne que la session a déjà commitée : commitable", cas_edit_apres_commit_de_la_session_commitable),
-    ("Write d'un fichier suivi complété en fin par un autre : partagé", cas_write_suivi_complete_par_un_autre_partage),
-    ("ligne modifiée par un autre avant l'Edit de la session : partagé", cas_modif_etrangere_avant_la_session_partage),
-    ("fichier en CRLF, écritures de la session en LF : commitable", cas_disque_crlf_ecritures_lf_commitable),
-    ("Edit en erreur puis Edit réussi : l'Edit en erreur n'est pas rejoué, commitable", cas_edit_en_erreur_non_rejoue_commitable),
     ("seule écriture du fichier en erreur : non listé", cas_write_en_erreur_seul_non_liste),
-    ("Edit antérieur au dernier commit du fichier : non rejoué, commitable", cas_edit_deja_commite_non_rejoue_commitable),
-    ("sous-agent qui écrit avant la principale : rejoué dans l'ordre des horodatages, commitable",
-     cas_sous_agent_avant_la_principale_commitable),
-    ("Edit de la session laissé hors du commit partiel d'un autre : commitable", cas_commit_partiel_d_un_autre_commitable),
-    ("Edit de la session et ligne d'un autre hors d'un commit partiel : partagé",
-     cas_commit_partiel_d_un_autre_reste_etranger_partage),
-    ("écriture commitée entière, puis modifiée par un autre seul : non listé",
+    ("écriture de la session après le dernier commit du fichier : listé", cas_ecriture_apres_le_dernier_commit_listee),
+    ("écriture commitée par la session, puis modifiée par un autre seul : non listé",
      cas_ecriture_commitee_puis_modif_etrangere_non_liste),
-    ("Edit qui ne fait que supprimer, puis ligne d'un autre non commitée : partagé",
-     cas_suppression_seule_puis_ligne_d_un_autre_partage),
-    ("Edit qui supprime avec contexte, puis ligne d'un autre non commitée : partagé",
-     cas_suppression_avec_contexte_puis_ligne_d_un_autre_partage),
-    ("Edit aller-retour qui redonne HEAD, puis ligne d'un autre non commitée : non listé",
-     cas_edit_aller_retour_puis_ligne_d_un_autre_non_liste),
-    ("Write identique à HEAD, puis ligne d'un autre non commitée : non listé",
-     cas_write_egal_a_head_puis_ligne_d_un_autre_non_liste),
-    ("fichier non suivi : aucun `git log` lancé pour lui, commitable", cas_non_suivi_sans_git_log),
+    ("fichier non suivi : aucun `git log` lancé pour lui, listé", cas_non_suivi_sans_git_log),
 )
 
 
