@@ -39,12 +39,10 @@ class Bac:
         chemin.write_text(contenu, encoding="utf-8")
         self.consigner({"name": "Write", "input": {"file_path": chemin.as_posix(), "content": contenu}}, transcription)
 
-    def consigner(self, appel: dict, transcription: pathlib.Path | None = None, horodatage: str | None = None) -> None:
-        """Ajoute à la transcription une ligne assistant portant cet appel d'outil, horodatée par
-        `horodatage` (ISO 8601) s'il est donné.
-        """
+    def consigner(self, appel: dict, transcription: pathlib.Path | None = None) -> None:
+        """Ajoute à la transcription une ligne assistant portant cet appel d'outil."""
         ligne = {"type": "assistant", "message": {"content": [{"type": "tool_use", **appel}]}}
-        self.ajouter_ligne(ligne, transcription, horodatage)
+        self.ajouter_ligne(ligne, transcription)
 
     def refuser(self, identifiant: str, message: str, transcription: pathlib.Path | None = None) -> None:
         """Ajoute à la transcription le résultat en erreur de l'appel d'outil `identifiant`."""
@@ -53,12 +51,10 @@ class Bac:
         }]}}
         self.ajouter_ligne(ligne, transcription)
 
-    def ajouter_ligne(self, ligne: dict, transcription: pathlib.Path | None = None, horodatage: str | None = None) -> None:
-        """Ajoute `ligne` à la transcription, avec son champ `timestamp` si `horodatage` est donné."""
+    def ajouter_ligne(self, ligne: dict, transcription: pathlib.Path | None = None) -> None:
+        """Ajoute `ligne` à la transcription."""
         cible = transcription or self.transcription
         cible.parent.mkdir(parents=True, exist_ok=True)
-        if horodatage is not None:
-            ligne = {**ligne, "timestamp": horodatage}
         with cible.open("a", encoding="utf-8") as flux:
             flux.write(json.dumps(ligne) + "\n")
 
@@ -419,12 +415,12 @@ def cas_ecriture_apres_le_dernier_commit_listee(bac: Bac) -> list[str]:
     fichier.write_text("a\nb\nz\n", encoding="utf-8")
     bac.consigner({"name": "Edit", "input": {
         "file_path": fichier.as_posix(), "old_string": "a", "new_string": "a\nb",
-    }}, horodatage="2026-11-29T11:00:00.000Z")
+    }})
     commiter(bac.autre, "2026-11-29T12:00:00Z")
     fichier.write_text("a\nb\nz\nc\n", encoding="utf-8")
     bac.consigner({"name": "Edit", "input": {
         "file_path": fichier.as_posix(), "old_string": "z", "new_string": "z\nc",
-    }}, horodatage="2026-11-29T13:00:00.000Z")
+    }})
     motif = raison(bac.lancer()[1])
     if "f.md" not in motif:
         return [f"fichier réécrit par la session après son dernier commit non listé : {motif!r}"]
@@ -434,8 +430,7 @@ def cas_ecriture_apres_le_dernier_commit_listee(bac: Bac) -> list[str]:
 def cas_ecriture_commitee_puis_modif_etrangere_listee(bac: Bac) -> list[str]:
     fichier = bac.autre / "f.md"
     fichier.write_text("a\nb\n", encoding="utf-8")
-    bac.consigner({"name": "Write", "input": {"file_path": fichier.as_posix(), "content": "a\nb\n"}},
-                  horodatage="2026-11-29T11:00:00.000Z")
+    bac.consigner({"name": "Write", "input": {"file_path": fichier.as_posix(), "content": "a\nb\n"}})
     commiter(bac.autre, "2026-11-29T12:00:00Z")
     fichier.write_text("a\nb\nc d'un autre\n", encoding="utf-8")
     motif = raison(bac.lancer()[1])
@@ -451,7 +446,7 @@ def cas_commit_partiel_d_un_autre_liste(bac: Bac) -> list[str]:
     fichier.write_text("a\nb\nx\nz\n", encoding="utf-8")
     bac.consigner({"name": "Edit", "input": {
         "file_path": fichier.as_posix(), "old_string": "a", "new_string": "a\nb",
-    }}, horodatage="2026-11-29T11:00:00.000Z")
+    }})
     fichier.write_text("a\ny\nz\n", encoding="utf-8")
     commiter(bac.autre, "2026-11-29T12:00:00Z")
     fichier.write_text("a\nb\ny\nz\n", encoding="utf-8")
