@@ -142,7 +142,59 @@ def cas_modifie_par_un_autre_liste_avec_consigne(bac: Bac) -> list[str]:
         defauts.append(f"fichier écrit par la session et modifié par un autre non listé : {motif!r}")
     if "`git diff`" not in motif or "seules lignes de cette session" not in motif:
         defauts.append(f"le message ne demande pas de lire le diff pour ne commiter que les lignes de la session : {motif!r}")
+    if "rien sans son accord" not in motif.replace("\n", " "):
+        defauts.append(f"le message ne demande pas l'accord de l'utilisateur : {motif!r}")
+    if "Ne pousse rien" not in motif:
+        defauts.append(f"le message n'interdit pas de pousser : {motif!r}")
     return defauts
+
+
+def cas_liste_par_depot(bac: Bac) -> list[str]:
+    troisieme = bac.base / "troisieme"
+    troisieme.mkdir()
+    git(troisieme, "init", "-q")
+    (troisieme / "LISEZMOI").write_text("depart\n", encoding="utf-8")
+    commiter(troisieme)
+    bac.ecrire(bac.autre / "a.md", "de la session\n")
+    bac.ecrire(troisieme / "b.md", "de la session\n")
+    lignes = raison(bac.lancer()[1]).splitlines()
+    entetes = [ligne for ligne in lignes if ligne.startswith("- dépôt ")]
+    if len(entetes) != 2:
+        return [f"les fichiers ne sont pas groupés sous un en-tête par dépôt : {lignes!r}"]
+    for entete in entetes:
+        depot = entete.removeprefix("- dépôt ")
+        suivante = lignes[lignes.index(entete) + 1]
+        attendu = "a.md" if pathlib.Path(depot).name == "autre" else "b.md"
+        if attendu not in suivante:
+            return [f"fichier {attendu} absent sous l'en-tête de son dépôt {depot} : {lignes!r}"]
+    return []
+
+
+def cas_commite_avec_voisin_modifie_absent(bac: Bac) -> list[str]:
+    bac.ecrire(bac.autre / "commite.md", "de la session\n")
+    commiter(bac.autre)
+    (bac.autre / "LISEZMOI").write_text("depart\nd'un autre\n", encoding="utf-8")
+    (bac.autre / "voisin.md").write_text("d'un autre\n", encoding="utf-8")
+    code, sortie = bac.lancer()
+    if code != 0 or sortie.strip():
+        return [f"fichier commité signalé parce qu'un autre fichier de son dépôt est modifié : {sortie!r}"]
+    return []
+
+
+def cas_ecriture_reussie_apres_un_echec_listee(bac: Bac) -> list[str]:
+    fichier = bac.autre / "LISEZMOI"
+    bac.consigner({"id": "toolu_refuse", "name": "Write", "input": {
+        "file_path": fichier.as_posix(), "content": "depart\nde la session\n",
+    }})
+    bac.refuser("toolu_refuse", "File has not been read yet. Read it first before writing to it.")
+    fichier.write_text("depart\nde la session\n", encoding="utf-8")
+    bac.consigner({"id": "toolu_reussi", "name": "Edit", "input": {
+        "file_path": fichier.as_posix(), "old_string": "depart\n", "new_string": "depart\nde la session\n",
+    }})
+    motif = raison(bac.lancer()[1])
+    if "LISEZMOI" not in motif:
+        return [f"fichier écrit avec succès après un appel en erreur non listé : {motif!r}"]
+    return []
 
 
 def cas_multiedit_liste(bac: Bac) -> list[str]:
@@ -404,6 +456,10 @@ CAS = (
     ("fichier écrit puis commité : non listé", cas_commite_absent),
     ("fichier écrit par la session et modifié par un autre : listé, consigne de lire le diff",
      cas_modifie_par_un_autre_liste_avec_consigne),
+    ("fichiers de deux autres dépôts : chacun sous l'en-tête de son dépôt", cas_liste_par_depot),
+    ("fichier écrit puis commité, voisin modifié par un autre : non listé", cas_commite_avec_voisin_modifie_absent),
+    ("écriture réussie après un appel en erreur sur le même fichier : listé",
+     cas_ecriture_reussie_apres_un_echec_listee),
     ("fichier écrit par MultiEdit : listé", cas_multiedit_liste),
     ("stop_hook_active vrai : passe", cas_stop_hook_active),
     ("fichier hors de tout dépôt git : ignoré", cas_hors_depot_ignore),
