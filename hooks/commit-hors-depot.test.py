@@ -7,7 +7,6 @@ Se lance par : `python3 hooks/commit-hors-depot.test.py`
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 import pathlib
@@ -369,56 +368,34 @@ def cas_ecriture_apres_le_dernier_commit_listee(bac: Bac) -> list[str]:
     return []
 
 
-def cas_ecriture_commitee_puis_modif_etrangere_non_liste(bac: Bac) -> list[str]:
+def cas_ecriture_commitee_puis_modif_etrangere_listee(bac: Bac) -> list[str]:
     fichier = bac.autre / "f.md"
     fichier.write_text("a\nb\n", encoding="utf-8")
     bac.consigner({"name": "Write", "input": {"file_path": fichier.as_posix(), "content": "a\nb\n"}},
                   horodatage="2026-11-29T11:00:00.000Z")
     commiter(bac.autre, "2026-11-29T12:00:00Z")
     fichier.write_text("a\nb\nc d'un autre\n", encoding="utf-8")
-    code, sortie = bac.lancer()
-    if code != 0 or "f.md" in raison(sortie):
-        return [f"fichier commité par la session puis modifié par un autre seul listé : {sortie!r}"]
+    motif = raison(bac.lancer()[1])
+    if "f.md" not in motif:
+        return [f"fichier écrit par la session, commité, puis modifié par un autre non listé : {motif!r}"]
     return []
 
 
-def charger_le_hook():
-    """Charge `commit-hors-depot.py` comme module, sans lancer son `main`."""
-    spec = importlib.util.spec_from_file_location("commit_hors_depot", HOOK)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def cas_non_suivi_sans_git_log(bac: Bac) -> list[str]:
-    fichier = bac.autre / "neuf.md"
-    bac.ecrire(fichier, "de la session\n")
-    hook = charger_le_hook()
-    appels_git: list[tuple[str, ...]] = []
-    lancer_git = hook.lancer_git
-
-    def noter(dossier: str, *arguments: str) -> subprocess.CompletedProcess:
-        appels_git.append(arguments)
-        return lancer_git(dossier, *arguments)
-
-    hook.lancer_git = noter
-    ancien_plafond = os.environ.get("GIT_CEILING_DIRECTORIES")
-    os.environ["GIT_CEILING_DIRECTORIES"] = str(bac.base.parent)
-    try:
-        par_depot = hook.a_commiter({"transcript_path": str(bac.transcription), "cwd": str(bac.session)})
-    finally:
-        if ancien_plafond is None:
-            os.environ.pop("GIT_CEILING_DIRECTORIES", None)
-        else:
-            os.environ["GIT_CEILING_DIRECTORIES"] = ancien_plafond
-    defauts = []
-    logs = [arguments for arguments in appels_git if arguments[:1] == ("log",) and "neuf.md" in arguments]
-    if logs:
-        defauts.append(f"`git log` lancé pour un fichier non suivi : {logs!r}")
-    noms = [pathlib.Path(chemin).name for fichiers in par_depot.values() for chemin in fichiers]
-    if "neuf.md" not in noms:
-        defauts.append(f"fichier non suivi écrit par la session non listé : {noms!r}")
-    return defauts
+def cas_commit_partiel_d_un_autre_liste(bac: Bac) -> list[str]:
+    fichier = bac.autre / "f.md"
+    fichier.write_text("a\nx\nz\n", encoding="utf-8")
+    commiter(bac.autre, "2026-11-29T10:00:00Z")
+    fichier.write_text("a\nb\nx\nz\n", encoding="utf-8")
+    bac.consigner({"name": "Edit", "input": {
+        "file_path": fichier.as_posix(), "old_string": "a", "new_string": "a\nb",
+    }}, horodatage="2026-11-29T11:00:00.000Z")
+    fichier.write_text("a\ny\nz\n", encoding="utf-8")
+    commiter(bac.autre, "2026-11-29T12:00:00Z")
+    fichier.write_text("a\nb\ny\nz\n", encoding="utf-8")
+    motif = raison(bac.lancer()[1])
+    if "f.md" not in motif:
+        return [f"ligne de la session laissée hors du commit partiel d'un autre non listée : {motif!r}"]
+    return []
 
 
 CAS = (
@@ -445,9 +422,9 @@ CAS = (
     ("appel d'outil hors message assistant : ignoré", cas_ligne_non_assistant_ignoree),
     ("seule écriture du fichier en erreur : non listé", cas_write_en_erreur_seul_non_liste),
     ("écriture de la session après le dernier commit du fichier : listé", cas_ecriture_apres_le_dernier_commit_listee),
-    ("écriture commitée par la session, puis modifiée par un autre seul : non listé",
-     cas_ecriture_commitee_puis_modif_etrangere_non_liste),
-    ("fichier non suivi : aucun `git log` lancé pour lui, listé", cas_non_suivi_sans_git_log),
+    ("écriture commitée par la session, puis modifiée par un autre : listé",
+     cas_ecriture_commitee_puis_modif_etrangere_listee),
+    ("ligne de la session laissée hors du commit partiel d'un autre : listé", cas_commit_partiel_d_un_autre_liste),
 )
 
 
