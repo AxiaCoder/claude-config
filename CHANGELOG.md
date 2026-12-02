@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.2.0](https://github.com/AxiaCoder/claude-config/compare/atelier--v1.1.0...atelier--v1.2.0) (2026-12-02)
+
+
+### Features
+
+* **hooks:** une session ne commitait pas ce qu'elle écrivait dans un autre dépôt ([#102](https://github.com/AxiaCoder/claude-config/issues/102)) ([43064e4](https://github.com/AxiaCoder/claude-config/commit/43064e4c58b7d10bbbd71278441f67c03e72e4da))
+
+
+### Bug Fixes
+
+* **skills:** traiter-une-review lisait les commentaires d'un compte extérieur ([#105](https://github.com/AxiaCoder/claude-config/issues/105)) ([af31bb3](https://github.com/AxiaCoder/claude-config/commit/af31bb38d30ae0ef0cdd2645fcf13f529dd57a62))
+
 ## [1.1.0](https://github.com/AxiaCoder/claude-config/compare/atelier--v1.0.0...atelier--v1.1.0) (2026-11-29)
 
 
