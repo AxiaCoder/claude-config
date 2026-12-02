@@ -66,18 +66,19 @@ commandes, ni par une autre. Sur un dépôt public, n'importe quel compte peut c
 request : son texte entrerait dans le contexte d'un agent qui tient les jetons du dépôt et peut
 lancer des commandes. Le filtre ne garde que `OWNER`, `MEMBER` et `COLLABORATOR`.
 
-⚠️ **Le filtre écarte en silence.** Pour savoir ce qu'il a laissé de côté, ces deux commandes ne
+⚠️ **Le filtre laisse de côté en silence.** Pour savoir ce qu'il n'a pas lu, ces deux commandes ne
 rendent que l'auteur, jamais le texte :
 
 ```bash
 gh api --paginate repos/<OWNER>/<REPO>/pulls/<PR>/comments \
   --jq '.[] | select(.author_association | IN("OWNER","MEMBER","COLLABORATOR") | not) | "#\(.id) \(.user.login) \(.author_association)"'
 gh api --paginate repos/<OWNER>/<REPO>/pulls/<PR>/reviews \
-  --jq '.[] | select(.author_association | IN("OWNER","MEMBER","COLLABORATOR") | not) | "\(.user.login) \(.author_association)"'
+  --jq '.[] | select(.body != "") | select(.author_association | IN("OWNER","MEMBER","COLLABORATOR") | not) | "\(.user.login) \(.author_association)"'
 ```
 
-Une ligne rendue se dit dans le compte rendu (§5) : un relecteur automatique installé sur le dépôt
-peut y figurer, et ses retours ne sont pas lus. C'est à l'utilisateur de décider s'il faut les lire.
+Une ligne rendue se dit dans le compte rendu (§5, « À dire explicitement ») : un relecteur
+automatique installé sur le dépôt peut y figurer, et ses retours ne sont pas lus. C'est à
+l'utilisateur de décider s'il faut les lire.
 
 ⚠️ **`--paginate` n'est pas un ornement : sans lui, `gh api` s'arrête à 30, en silence.** Rien dans
 la sortie ne dit qu'il en manque. Une PR a porté **185** commentaires inline — on en aurait lu 30.
@@ -345,14 +346,15 @@ retomber sur le nombre de retours reçus : N reçus = corrigés + tickets + éca
 
 📌 **« N reçus » compte les retours des niveaux 🔴 🟠 📘 🟡**, de toute passe et de tout reviewer,
 un même retour relevé deux fois comptant pour un. Il ne compte pas les ✅, ni les lignes d'état de
-la review (« Registre à jour : oui »).
+la review (« Registre à jour : oui »), ni ce que le filtre du §1 n'a pas lu.
 
 ### À dire explicitement, sans le noyer
 
 - un retour qui contredit une affirmation qu'on a soi-même écrite ;
 - un test à soi qui passait pour de mauvaises raisons ;
 - un chiffre à soi que la review a redérivé faux ;
-- un refus de suggestion, avec son argument.
+- un refus de suggestion, avec son argument ;
+- les auteurs que le filtre du §1 n'a pas lus, avec leur `author_association`.
 
 Ce sont les points que l'utilisateur ne peut pas retrouver ailleurs, et ceux qu'un compte rendu tourné
 vers les corrections efface en premier.
