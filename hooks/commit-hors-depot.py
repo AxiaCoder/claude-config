@@ -106,7 +106,7 @@ def ecritures(fichiers: list[pathlib.Path], cwd: str) -> set[str]:
 def non_commite(chemin: str) -> bool:
     """Rend True si `git status` signale un changement non commité sur `chemin`, non suivi compris."""
     dossier, nom = os.path.split(chemin)
-    etat = lancer_git(dossier, "status", "--porcelain", "--untracked-files=all", "--", nom)
+    etat = lancer_git(dossier, "--literal-pathspecs", "status", "--porcelain", "--untracked-files=all", "--", nom)
     return etat.returncode == 0 and bool(etat.stdout.strip())
 
 

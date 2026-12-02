@@ -181,6 +181,17 @@ def cas_commite_avec_voisin_modifie_absent(bac: Bac) -> list[str]:
     return []
 
 
+def cas_commite_nom_a_crochets_avec_voisin_modifie_absent(bac: Bac) -> list[str]:
+    bac.ecrire(bac.autre / "[id].tsx", "de la session\n")
+    (bac.autre / "i.tsx").write_text("depart\n", encoding="utf-8")
+    commiter(bac.autre)
+    (bac.autre / "i.tsx").write_text("depart\nd'un autre\n", encoding="utf-8")
+    code, sortie = bac.lancer()
+    if code != 0 or sortie.strip():
+        return [f"fichier [id].tsx commité signalé parce que i.tsx, que son nom couvre en motif, est modifié : {sortie!r}"]
+    return []
+
+
 def cas_ecriture_reussie_apres_un_echec_listee(bac: Bac) -> list[str]:
     fichier = bac.autre / "LISEZMOI"
     bac.consigner({"id": "toolu_refuse", "name": "Write", "input": {
@@ -458,6 +469,7 @@ CAS = (
      cas_modifie_par_un_autre_liste_avec_consigne),
     ("fichiers de deux autres dépôts : chacun sous l'en-tête de son dépôt", cas_liste_par_depot),
     ("fichier écrit puis commité, voisin modifié par un autre : non listé", cas_commite_avec_voisin_modifie_absent),
+    ("fichier [id].tsx commité, voisin i.tsx modifié par un autre : non listé", cas_commite_nom_a_crochets_avec_voisin_modifie_absent),
     ("écriture réussie après un appel en erreur sur le même fichier : listé",
      cas_ecriture_reussie_apres_un_echec_listee),
     ("fichier écrit par MultiEdit : listé", cas_multiedit_liste),
