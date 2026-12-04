@@ -367,6 +367,9 @@ If you catch yourself thinking:
 | Run tests, check git history, reproduce | `Bash` | `terminal` |
 | Research error messages, library docs | `WebSearch` / `WebFetch` | `web_search` / `web_extract` |
 
+⚠️ **A tool from this table, or `Agent` below, is missing** → tell the user before working around
+it: a vanished built-in tool is reported, never silently bypassed.
+
 ### Delegating the investigation
 
 For complex multi-component debugging, dispatch an investigation subagent — the `Agent` tool in
