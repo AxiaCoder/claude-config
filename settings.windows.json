@@ -20,6 +20,15 @@
             "command": "\"{{PYTHON}}\" \"{{CLAUDE_HOME}}\\hooks\\collecteur-agents.py\""
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"{{PYTHON}}\" \"{{CLAUDE_HOME}}\\hooks\\natifs-disparus.py\"",
+            "timeout": 15
+          }
+        ]
       }
     ],
     "PreToolUse": [

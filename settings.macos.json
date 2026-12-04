@@ -51,6 +51,14 @@
             "command": "python3 \"{{CLAUDE_HOME}}/hooks/collecteur-agents.py\""
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"{{CLAUDE_HOME}}/hooks/natifs-disparus.py\""
+          }
+        ]
       }
     ],
     "PreToolUse": [
