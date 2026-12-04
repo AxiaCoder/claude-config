@@ -388,6 +388,26 @@ def verifier_sonde_sans_init_signalee_au_demarrage_suivant() -> list[str]:
     return defauts
 
 
+def verifier_echec_ancien_tu_quand_version_change() -> list[str]:
+    """echec.txt d'une ancienne version et version changée : aucune ligne de contrôle impossible, sonde relancée."""
+    defauts: list[str] = []
+    with tempfile.TemporaryDirectory() as brut:
+        dossier = pathlib.Path(brut)
+        env = preparer(dossier, ["Bash"])
+        etat = dossier / "config" / "natifs-claude"
+        etat.mkdir(parents=True)
+        (etat / "version.txt").write_text("0.0.1 (Claude Code)", encoding="utf-8")
+        (etat / "echec.txt").write_text("0.0.1", encoding="utf-8")
+        sortie = lancer(env)
+        if "ontrôle" in sortie:
+            defauts.append(f"échec de l'ancienne version affiché : {sortie!r}")
+        if not attendre(dossier / "bin" / "pid.txt"):
+            defauts.append("la sonde n'a pas été relancée")
+        else:
+            attendre_la_fin(dossier)
+    return defauts
+
+
 def main() -> int:
     """Lance les cas et rend 1 au premier défaut relevé."""
     sys.stdout.reconfigure(encoding="utf-8")
@@ -397,7 +417,8 @@ def main() -> int:
                 verifier_skill_absent_signale, verifier_claude_introuvable_muet,
                 verifier_version_en_echec_rien_lance, verifier_init_jamais_emis_coupe_au_delai,
                 verifier_init_corrompu_relance_la_sonde,
-                verifier_sonde_sans_init_signalee_au_demarrage_suivant):
+                verifier_sonde_sans_init_signalee_au_demarrage_suivant,
+                verifier_echec_ancien_tu_quand_version_change):
         defauts = cas()
         for d in defauts:
             print(f"ÉCHEC {cas.__name__} : {d}")

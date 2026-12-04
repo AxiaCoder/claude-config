@@ -205,7 +205,18 @@ def dernier_init() -> dict | None:
 
 
 def demarrage() -> None:
-    """Affiche les natifs manquants du dernier controle, et lance un controle si la version a change."""
+    """Lance un controle si la version a change ; sinon affiche les natifs manquants ou l'echec du dernier controle."""
+    version = version_installee()
+    if version is not None and not (
+        VERSION.is_file() and VERSION.read_text(encoding="utf-8").strip() == version
+    ):
+        ETAT.mkdir(parents=True, exist_ok=True)
+        VERSION.write_text(version, encoding="utf-8")
+        INIT.unlink(missing_ok=True)
+        ECHEC.unlink(missing_ok=True)
+        lancer_detache()
+        return
+
     init = dernier_init()
     if init is not None and DEPENDANCES.is_file():
         texte = avertissement(manquants(declares(DEPENDANCES.read_text(encoding="utf-8")), init),
@@ -216,18 +227,6 @@ def demarrage() -> None:
         print(f"⚠️ Contrôle des natifs impossible pour Claude Code "
               f"{ECHEC.read_text(encoding='utf-8').strip()} : la sonde n'a reçu aucun événement init. "
               f"Supprimer {ETAT} relance le contrôle au démarrage suivant.")
-
-    version = version_installee()
-    if version is None:
-        return
-    if VERSION.is_file() and VERSION.read_text(encoding="utf-8").strip() == version:
-        return
-
-    ETAT.mkdir(parents=True, exist_ok=True)
-    VERSION.write_text(version, encoding="utf-8")
-    INIT.unlink(missing_ok=True)
-    ECHEC.unlink(missing_ok=True)
-    lancer_detache()
 
 
 def main() -> int:
