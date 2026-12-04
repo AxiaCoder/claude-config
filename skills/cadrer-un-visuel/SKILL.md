@@ -50,13 +50,18 @@ l'étape 5 l'a décidé.
    projet ou les consignes de l'utilisateur ne le disent pas, pose la question — un artefact (par
    défaut), un fichier dans le dépôt, autre chose — et attends la réponse. Aucun dessin, aucun
    fichier avant elle.
-6. **La maquette**, aux trois tailles : bureau, tablette, mobile. Elle se fait avec l'outil
-   `claude-artifacts` : `guide` avec l'intention `design` d'abord, puis ce qu'il indique. Si
-   l'étape 5 a choisi un fichier du dépôt, la page y est écrite au lieu d'être publiée.
-   ⛔ **Pas Excalidraw**, qui sert aux schémas, ni une page HTML locale à la place de l'artefact.
+6. **La maquette**, aux trois tailles : bureau, tablette, mobile. Ses consignes de design viennent
+   de l'outil `claude-artifacts` : `guide` avec l'intention `design` d'abord, puis ce qu'il
+   indique. ⛔ **Jamais Excalidraw**, qui sert aux schémas.
+   - **Un artefact** (le cas par défaut) : publié par cet outil, jamais remplacé par une page HTML
+     locale.
+   - **Un fichier du dépôt, ou un autre lieu** choisi à l'étape 5 : la maquette s'y fait, sous les
+     mêmes consignes.
+
    **Si `claude-artifacts` manque à la session**, dis-le à l'utilisateur avant toute autre chose :
-   il peut rebrancher l'outil ou ouvrir une session qui l'a. S'il choisit de s'en passer, une
-   description écrite de l'écran à ces trois tailles.
+   il peut rebrancher l'outil ou ouvrir une session qui l'a. S'il choisit de s'en passer, la
+   maquette se fait quand même au lieu choisi quand ce n'est pas un artefact ; pour un artefact,
+   une description écrite de l'écran à ces trois tailles.
 7. **L'enregistrement** dans la fiche projet : l'emplacement de la maquette (chemin ou lien), puis
    les arbitrages. Sans lui, la question revient au ticket suivant.
 
