@@ -178,10 +178,24 @@ def sonder() -> None:
     }, ensure_ascii=False), encoding="utf-8")
 
 
+def dernier_init() -> dict | None:
+    """Rend le contenu de INIT, ou None s'il est absent ; un INIT illisible est supprimé et vaut absent."""
+    if not INIT.is_file():
+        return None
+    try:
+        init = json.loads(INIT.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        init = None
+    if isinstance(init, dict):
+        return init
+    INIT.unlink(missing_ok=True)
+    return None
+
+
 def demarrage() -> None:
     """Affiche les natifs manquants du dernier controle, et lance un controle si la version a change."""
-    if INIT.is_file() and DEPENDANCES.is_file():
-        init = json.loads(INIT.read_text(encoding="utf-8"))
+    init = dernier_init()
+    if init is not None and DEPENDANCES.is_file():
         texte = avertissement(manquants(declares(DEPENDANCES.read_text(encoding="utf-8")), init),
                               init.get("version") or "?")
         if texte:
