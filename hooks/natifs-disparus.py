@@ -13,7 +13,7 @@ Deux modes :
   --sonde    lance `claude -p`, lit l'evenement `init`, tue le processus, ecrit le resultat.
 
 Etat sous CONFIG/natifs-claude/ : `version.txt` (derniere version controlee), `init.json`
-(outils et skills vus par la sonde). Sortie toujours 0 : ce hook ne fait jamais echouer une session.
+(outils et skills vus par la sonde), `echec.txt` (version dont la sonde n'a recu aucun `init`). Sortie toujours 0 : ce hook ne fait jamais echouer une session.
 """
 
 from __future__ import annotations
@@ -30,10 +30,17 @@ CONFIG = pathlib.Path(os.environ.get("CLAUDE_CONFIG_DIR") or pathlib.Path.home()
 ETAT = CONFIG / "natifs-claude"
 VERSION = ETAT / "version.txt"
 INIT = ETAT / "init.json"
+ECHEC = ETAT / "echec.txt"
 DEPENDANCES = pathlib.Path(__file__).resolve().parent.parent / "DEPENDANCES.md"
 SECTION = "## Fourni par Claude Code"
 MARQUEUR_SONDE = "CLAUDE_NATIFS_SONDE"
 API_INJOIGNABLE = "http://127.0.0.1:9"
+ENV_SONDE = {
+    "ANTHROPIC_BASE_URL": API_INJOIGNABLE,
+    "CLAUDE_CODE_USE_BEDROCK": "",
+    "CLAUDE_CODE_USE_VERTEX": "",
+    "CLAUDE_CODE_USE_FOUNDRY": "",
+}
 DELAI_SONDE = 120
 DELAI_VERSION = 15
 
@@ -136,17 +143,19 @@ def tuer(processus: subprocess.Popen) -> None:
 def evenement_init() -> dict | None:
     """Lance `claude -p`, rend son evenement `init` puis le tue ; None sans `init` dans DELAI_SONDE secondes.
 
-    L'API est pointee sur une adresse injoignable et la session n'est pas conservee : l'evenement
-    `init` sort avant tout appel modele, et cet appel, s'il part avant la coupure, echoue.
+    L'API est pointee sur une adresse injoignable, par l'environnement et par `--settings` — dont
+    le bloc `env` l'emporte sur celui des reglages de l'utilisateur, qui lui-meme l'emporte sur
+    l'environnement du processus. La session n'est pas conservee. L'evenement `init` sort avant
+    tout appel modele, et cet appel, s'il part avant la coupure, echoue.
     """
     executable = shutil.which("claude")
     if not executable:
         return None
     processus = subprocess.Popen(
         [executable, "-p", "x", "--output-format", "stream-json", "--verbose",
-         "--no-session-persistence"],
+         "--no-session-persistence", "--settings", json.dumps({"env": ENV_SONDE})],
         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-        env={**os.environ, MARQUEUR_SONDE: "1", "ANTHROPIC_BASE_URL": API_INJOIGNABLE},
+        env={**os.environ, MARQUEUR_SONDE: "1", **ENV_SONDE},
         start_new_session=os.name != "nt",
     )
     minuteur = threading.Timer(DELAI_SONDE, tuer, [processus])
@@ -168,9 +177,12 @@ def evenement_init() -> dict | None:
 def sonder() -> None:
     """Capture l'evenement `init` et en ecrit les outils, les skills et la version dans INIT."""
     evenement = evenement_init()
-    if evenement is None:
-        return
     ETAT.mkdir(parents=True, exist_ok=True)
+    if evenement is None:
+        version = VERSION.read_text(encoding="utf-8").strip() if VERSION.is_file() else ""
+        ECHEC.write_text(version.split(" ")[0] if version else "?", encoding="utf-8")
+        return
+    ECHEC.unlink(missing_ok=True)
     INIT.write_text(json.dumps({
         "version": evenement.get("claude_code_version") or "",
         "tools": evenement.get("tools") or [],
@@ -200,6 +212,10 @@ def demarrage() -> None:
                               init.get("version") or "?")
         if texte:
             print(texte)
+    if ECHEC.is_file():
+        print(f"⚠️ Contrôle des natifs impossible pour Claude Code "
+              f"{ECHEC.read_text(encoding='utf-8').strip()} : la sonde n'a reçu aucun événement init. "
+              f"Supprimer {ETAT} relance le contrôle au démarrage suivant.")
 
     version = version_installee()
     if version is None:
@@ -210,6 +226,7 @@ def demarrage() -> None:
     ETAT.mkdir(parents=True, exist_ok=True)
     VERSION.write_text(version, encoding="utf-8")
     INIT.unlink(missing_ok=True)
+    ECHEC.unlink(missing_ok=True)
     lancer_detache()
 
 

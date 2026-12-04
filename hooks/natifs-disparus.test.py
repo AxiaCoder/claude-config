@@ -48,6 +48,19 @@ print(json.dumps({"type": "system", "subtype": "hook_started"}), flush=True)
 time.sleep(60)
 """
 
+_FAUX_CLAUDE_P_EN_ECHEC = """
+import json, os, pathlib, sys
+dossier = pathlib.Path(__file__).parent
+with (dossier / "appels.log").open("a", encoding="utf-8") as journal:
+    journal.write(json.dumps({"argv": sys.argv[1:]}) + "\\n")
+if "--version" in sys.argv:
+    print(%(version)r)
+    sys.exit(0)
+(dossier / "pid.txt").write_text(str(os.getpid()))
+print("erreur avant init", file=sys.stderr)
+sys.exit(2)
+"""
+
 _FAUX_CLAUDE_VERSION_EN_ECHEC = """
 import json, pathlib, sys
 with (pathlib.Path(__file__).parent / "appels.log").open("a", encoding="utf-8") as journal:
@@ -350,6 +363,31 @@ def verifier_init_corrompu_relance_la_sonde() -> list[str]:
     return defauts
 
 
+def verifier_sonde_sans_init_signalee_au_demarrage_suivant() -> list[str]:
+    """Sonde sans `init` : le démarrage suivant signale le contrôle impossible pour la version, sans relancer `-p`."""
+    defauts: list[str] = []
+    with tempfile.TemporaryDirectory() as brut:
+        dossier = pathlib.Path(brut)
+        env = preparer(dossier, [], _FAUX_CLAUDE_P_EN_ECHEC)
+        premier = lancer_complet(env)
+        if premier.returncode != 0:
+            defauts.append(f"démarrage 1 : sortie {premier.returncode}, 0 attendue")
+        if not attendre(dossier / "bin" / "pid.txt"):
+            defauts.append("la sonde n'a pas lancé claude -p")
+            return defauts
+        attendre_la_fin(dossier)
+        time.sleep(3)
+        second = lancer_complet(env)
+        sortie = second.stdout
+        version = _VERSION.split()[0]
+        if version not in sortie or "ontrôle" not in sortie:
+            defauts.append(f"démarrage 2 : contrôle impossible pour {version} attendu, reçu {sortie!r}")
+        sondes = [a["argv"] for a in appels(dossier) if "-p" in a["argv"]]
+        if len(sondes) != 1:
+            defauts.append(f"une seule sonde -p attendue, reçu {len(sondes)}")
+    return defauts
+
+
 def main() -> int:
     """Lance les cas et rend 1 au premier défaut relevé."""
     sys.stdout.reconfigure(encoding="utf-8")
@@ -358,7 +396,8 @@ def main() -> int:
                 verifier_marqueur_sonde_muet, verifier_tableau_lu_seulement_dans_sa_section,
                 verifier_skill_absent_signale, verifier_claude_introuvable_muet,
                 verifier_version_en_echec_rien_lance, verifier_init_jamais_emis_coupe_au_delai,
-                verifier_init_corrompu_relance_la_sonde):
+                verifier_init_corrompu_relance_la_sonde,
+                verifier_sonde_sans_init_signalee_au_demarrage_suivant):
         defauts = cas()
         for d in defauts:
             print(f"ÉCHEC {cas.__name__} : {d}")
