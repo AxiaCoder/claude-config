@@ -59,7 +59,8 @@ lighthouse <url> --chrome-flags="--headless" --output json --output-path <dossie
 - ⛔ **Le serveur de dev de l'utilisateur ne se touche pas.** Il te faut un serveur : lance le tien sur un
   autre port, et tue-le après.
 - **Le rapport s'écrit hors du dépôt** — jamais dans l'arbre de travail.
-- La ligne de commande absente → le MCP `chrome-devtools`, outil `lighthouse_audit`.
+- La ligne de commande absente → le MCP `chrome-devtools`, outil `lighthouse_audit`. Lui absent
+  aussi → dis-le à l'utilisateur avant tout autre repli.
 
 ⇒ Ta valeur est ailleurs : **ce qui se joue à l'échelle du site, et ce qui empêche l'indexation
 avant que le classement soit même une question.**
