@@ -1,6 +1,6 @@
 ---
 name: cadrer-un-visuel
-description: Use when a screen or interface is about to be built and no mockup is referenced — in the ticket or in the project sheet — or when the user asks to mock up, sketch or think through the design of such a screen. Load it BEFORE any mockup tool: it frames the screen in conversation, checks the user's design choices against a short set of UX principles and says so when one is off, settles where the mockup lives, and only then hands the drawing to the mockup tool. Typically raised by `cadrer-un-projet` or `start-ticket`, but also reached directly. Do not use for a pure back-end change, for a fix to a screen that already exists, when a mockup is already provided, nor to review a screen that is already built.
+description: Use when a screen or interface is about to be built and no mockup is referenced — in the ticket or in the project sheet — or when the user asks to mock up, sketch or think through the design of such a screen. Load it BEFORE any mockup tool: it frames the screen in conversation, checks the user's design choices against a short set of UX principles and says so when one is off, settles where the mockup lives, and only then draws it with the `claude-artifacts` tool (`guide`, intent `design`). Typically raised by `cadrer-un-projet` or `start-ticket`, but also reached directly. Do not use for a pure back-end change, for a fix to a screen that already exists, when a mockup is already provided, nor to review a screen that is already built.
 ---
 
 # Cadrer un visuel en conversation
@@ -46,27 +46,24 @@ l'étape 5 l'a décidé.
    secondes.
 3. **Le passage au socle** (ci-dessous) avant de dessiner.
 4. **Les états** : vide, chargement, erreur, succès, désactivé.
-5. **La maquette**, aux trois tailles : bureau, tablette, mobile. ⛔ **Avant de la produire, où
-   vivra-t-elle ?** Un fichier dans le dépôt, un artefact, autre chose : si la fiche projet ou les
-   consignes de l'utilisateur ne le disent pas, demande-le, et ne crée aucun fichier dans le dépôt
-   sans cette réponse. Puis dessine avec l'outil de maquettes dont on dispose, sous ce cadrage. Un
-   artefact se crée avec l'outil d'artefacts de la session. **Sans cet outil (Nimbalyst)**, dans
-   cet ordre, et tout chemin écrit en absolu :
-   1. écris la page HTML dans `<config>/maquettes/<projet>/<écran>.html`, jamais dans le dépôt —
-      `<config>` : le dossier de config de Claude Code, `$CLAUDE_CONFIG_DIR`, à défaut `~/.claude` ;
-      `<projet>` : le nom du dossier de la fiche du brain (`projects/<nom>/README.md`), à défaut
-      — repli `docs/PROJET.md` — celui du dossier du dépôt ;
-   2. écris aussitôt dans `## Décisions & notes` de la fiche la ligne
-      `Maquette <écran> : <chemin du HTML> — à publier` ;
-   3. donne à l'utilisateur la phrase à coller dans un terminal **de la même machine** :
-      « Charge `artifact-design`, reprends et publie `<chemin du HTML>`, puis dans
-      `<chemin de la fiche>`, remplace la ligne `Maquette <écran> : <chemin du HTML> — à publier`
-      par `Maquette <écran> : <lien de l'artefact>`. »
+5. **Où vivra la maquette.** ⛔ Une étape à elle seule, jamais fondue dans le dessin : si la fiche
+   projet ou les consignes de l'utilisateur ne le disent pas, pose la question — un artefact (par
+   défaut), un fichier dans le dépôt, autre chose — et attends la réponse. Aucun dessin, aucun
+   fichier avant elle.
+6. **La maquette**, aux trois tailles : bureau, tablette, mobile. Ses consignes de design viennent
+   de l'outil `claude-artifacts` : `guide` avec l'intention `design` d'abord, puis ce qu'il
+   indique. ⛔ **Jamais Excalidraw**, qui sert aux schémas.
+   - **Un artefact** (le cas par défaut) : publié par cet outil, jamais remplacé par une page HTML
+     locale.
+   - **Un fichier du dépôt, ou un autre lieu** choisi à l'étape 5 : la maquette s'y fait, sous les
+     mêmes consignes.
 
-   Sans aucun outil, une description écrite de l'écran à ces trois tailles.
-6. **L'enregistrement** dans la fiche projet : l'emplacement de la maquette (chemin ou lien), puis
-   les arbitrages. Sans lui, la question revient au ticket suivant. Une maquette laissée au
-   terminal y est déjà, par la ligne « à publier » de l'étape 5 : ne l'écris pas une seconde fois.
+   **Si `claude-artifacts` manque à la session**, dis-le à l'utilisateur avant toute autre chose :
+   il peut rebrancher l'outil ou ouvrir une session qui l'a. S'il choisit de s'en passer, la
+   maquette se fait quand même au lieu choisi quand ce n'est pas un artefact ; pour un artefact,
+   une description écrite de l'écran à ces trois tailles.
+7. **L'enregistrement** dans la fiche projet : l'emplacement de la maquette (chemin ou lien), puis
+   les arbitrages. Sans lui, la question revient au ticket suivant.
 
 ## Le socle de principes
 
