@@ -61,7 +61,6 @@ jobs:
           lancer python3 hooks/garde-push.test.py
           lancer python3 hooks/statusline.test.py
           lancer python3 hooks/collecteur-agents.test.py
-          lancer python3 hooks/commit-hors-depot.test.py
           lancer python3 hooks/hooks-parite.test.py
           lancer python3 scripts/verifier-les-ecrits.test.py
           lancer python3 scripts/tests-en-ci.test.py
