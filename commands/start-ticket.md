@@ -58,8 +58,10 @@ applique le skill `cadrer-un-visuel` § « Le moment » : il porte la question e
 Une fois la branche créée, le ticket passe au statut « en cours » du projet :
 `twg jira workitem update --id <CLÉ> --status "<statut>"`, le MCP Jira en secours. Le nom du statut
 se lit par `twg jira workitem transitions query --id <CLÉ>`, jamais codé ici — il change d'un projet
-à l'autre. ⛔ Seul un ticket encore dans un statut de catégorie « À faire » se touche : un ticket déjà
-en cours, en revue ou plus loin ne recule pas. Un tracker sans statut « en cours » non plus.
+à l'autre — chaque transition y porte la catégorie de son statut **cible**, pas celle du statut
+actuel. ⛔ Seul un ticket dont le statut actuel est de catégorie « À faire » se touche — dans le
+ticket lu au § 1, `status.statusCategory.key = new` (la clé, pas le nom, qui est traduit) : un ticket
+déjà en cours, en revue ou plus loin ne recule pas. Un tracker sans statut « en cours » non plus.
 
 ## 6. En route
 
