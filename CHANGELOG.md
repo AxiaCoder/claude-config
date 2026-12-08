@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.2.1](https://github.com/AxiaCoder/claude-config/compare/atelier--v1.2.0...atelier--v1.2.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **commands:** start-ticket laissait le ticket « À faire » et taisait son objectif ([#115](https://github.com/AxiaCoder/claude-config/issues/115)) ([d5fcbe2](https://github.com/AxiaCoder/claude-config/commit/d5fcbe29244ca2be0ece14a98c45e2eb1238b356))
+* **hooks:** le hook commit-hors-depot interrompait chaque fin de tour sans vider le brain ([#113](https://github.com/AxiaCoder/claude-config/issues/113)) ([affa9ef](https://github.com/AxiaCoder/claude-config/commit/affa9efe61075359417ad8077efbd4985ba52ea3))
+* **skills:** cadrer-un-visuel ne nommait plus l'outil de maquettes ([#109](https://github.com/AxiaCoder/claude-config/issues/109)) ([c694783](https://github.com/AxiaCoder/claude-config/commit/c694783d0694146be79bb4e567aff525d979dc64))
+
 ## [1.2.0](https://github.com/AxiaCoder/claude-config/compare/atelier--v1.1.0...atelier--v1.2.0) (2026-12-02)
 
 
