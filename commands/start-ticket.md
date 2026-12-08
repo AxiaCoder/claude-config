@@ -19,7 +19,7 @@ la clé est celle du projet courant, jamais un exemple codé ici.
 **L'objectif ouvre le topo** : deux phrases courtes au plus, le résultat attendu une fois le ticket
 fini, pas le travail à faire — *« le ticket passe en cours dès qu'on le prend »*, pas *« ajouter une
 transition »*. Il se tire du champ Objectif du ticket ; sans objectif écrit, le dire au lieu d'en
-inventer un. Tout le reste du topo vient après lui.
+inventer un.
 
 Quand l'utilisateur demande **le topo** : l'objectif, puis paraphraser le ticket, court. Le problème,
 où ça mord, ce qu'il y a à faire. **Rien d'autre.**
@@ -57,8 +57,9 @@ applique le skill `cadrer-un-visuel` § « Le moment » : il porte la question e
 
 Une fois la branche créée, le ticket passe au statut « en cours » du projet :
 `twg jira workitem update --id <CLÉ> --status "<statut>"`, le MCP Jira en secours. Le nom du statut
-se lit dans les transitions du ticket, jamais codé ici — il change d'un projet à l'autre. Un ticket
-déjà dans ce statut ne se touche pas ; un tracker sans statut « en cours » non plus.
+se lit par `twg jira workitem transitions query --id <CLÉ>`, jamais codé ici — il change d'un projet
+à l'autre. ⛔ Seul un ticket encore dans un statut de catégorie « À faire » se touche : un ticket déjà
+en cours, en revue ou plus loin ne recule pas. Un tracker sans statut « en cours » non plus.
 
 ## 6. En route
 
