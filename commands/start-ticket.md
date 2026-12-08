@@ -16,8 +16,13 @@ la clé est celle du projet courant, jamais un exemple codé ici.
 
 ## 2. Le topo, c'est la paraphrase du ticket
 
-Quand l'utilisateur demande **le topo** : paraphraser le ticket, court. Le problème, où ça mord, ce qu'il y
-a à faire. **Rien d'autre.**
+**L'objectif ouvre le topo** : deux phrases courtes au plus, le résultat attendu une fois le ticket
+fini, pas le travail à faire — *« le ticket passe en cours dès qu'on le prend »*, pas *« ajouter une
+transition »*. Il se tire du champ Objectif du ticket ; sans objectif écrit, le dire au lieu d'en
+inventer un.
+
+Quand l'utilisateur demande **le topo** : l'objectif, puis paraphraser le ticket, court. Le problème,
+où ça mord, ce qu'il y a à faire. **Rien d'autre.**
 
 ⚠️ **Ne pas ajouter le raisonnement, ne pas lister ce qu'on ne fait pas, ne pas coller de blocs de
 code** — et surtout pas de « avant / après » dont les deux moitiés sont identiques. *« Si je veux
@@ -26,7 +31,7 @@ paraphraser le ticket. »*
 
 ⇒ **Ce qui mérite d'être dit en plus, c'est ce que le ticket ne dit pas** : une valeur qu'il oublie,
 une référence devenue fausse, une contrainte découverte en lisant le code — donc après la lecture du
-§ 6, même si le topo est demandé avant.
+§ 7, même si le topo est demandé avant.
 
 ## 3. Une interface sans maquette
 
@@ -48,7 +53,17 @@ applique le skill `cadrer-un-visuel` § « Le moment » : il porte la question e
 - ⚠️ **`--no-track` n'est pas un ornement** : sans lui, la branche suit `origin/<base>` : un `pull` tire
   la base, et un `git push` nu échoue — ou vise la base, selon `push.default`.
 
-## 5. En route
+## 5. Le ticket passe en cours
+
+Une fois la branche créée, le ticket passe au statut « en cours » du projet :
+`twg jira workitem update --id <CLÉ> --status "<statut>"`, le MCP Jira en secours. Le nom du statut
+se lit par `twg jira workitem transitions query --id <CLÉ>`, jamais codé ici — il change d'un projet
+à l'autre — chaque transition y porte la catégorie de son statut **cible**, pas celle du statut
+actuel. ⛔ Seul un ticket dont le statut actuel est de catégorie « À faire » se touche — dans le
+ticket lu au § 1, `status.statusCategory.key = new` (la clé, pas le nom, qui est traduit) : un ticket
+déjà en cours, en revue ou plus loin ne recule pas. Un tracker sans statut « en cours » non plus.
+
+## 6. En route
 
 **Ce qui se soulève en conversation part dans le ticket, dans le même mouvement** — sinon il
 disparaît, et personne ne s'en aperçoit. Écris-le **avant** de passer à la suite, ou **dis
@@ -65,10 +80,11 @@ sprint de leur parent. Pour le sprint lui-même : `/new-ticket` § « Le sprint 
 **Une pull request porte une seule chose.** Une PR qui en porte six ne converge pas : chaque passe
 de review modifie du code, donc fabrique la matière de la suivante.
 
-## 6. Prêt
+## 7. Prêt
 
 **Avant d'afficher « Prêt », lis la spec parente, le code que le ticket touche et les commentaires du
 ticket, pas seulement sa description** — même sans demande de topo. Dis ce que le ticket ne dit pas
 (§ 2). Le topo reste sur demande ; la lecture, jamais.
 
-Affiche « Prêt à travailler sur <la clé du ticket> », et rappelle la suite : `/pr` quand c'est fait.
+Affiche « Prêt à travailler sur <la clé du ticket> », suivi de son objectif (§ 2), et rappelle la
+suite : `/pr` quand c'est fait.
