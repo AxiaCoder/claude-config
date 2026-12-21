@@ -121,6 +121,26 @@ Lis le périmètre et identifie :
 Ouvre les fichiers complets quand le diff seul ne suffit pas à juger. Les critères d'acceptation
 et le ticket lié se lisent dans `body`, la description de la PR.
 
+#### Les lignes rouges
+
+Sur une application ouverte à des utilisateurs, le périmètre se relit aussi contre ces règles :
+
+1. Tout ce qui circule entre les utilisateurs et l'application est chiffré (HTTPS), avec un certificat
+   qui se renouvelle seul.
+2. Aucun mot de passe n'est lisible, par personne.
+3. Aucune saisie ne parle directement à la base : entrées validées, requêtes paramétrées.
+4. Chacun ne voit et ne modifie que ses données, même en changeant un identifiant dans la requête.
+5. Aucune clé côté client ni dans le dépôt : variables d'environnement, lues par le seul serveur.
+6. Chaque action a une limite de fréquence, pas seulement la connexion.
+7. Les sauvegardes existent et ont été restaurées au moins une fois.
+8. Rien de ce qui sert au développement n'est atteignable en production : mode test, bac à sable,
+   compte de démo, commande de remplissage sans garde.
+
+Une ligne rouge que le périmètre enfreint, ou une action qu'il ajoute sans la respecter, est une
+faille de sécurité : 🔴. Un manquement déjà présent sur la base suit la règle commune (§ « Tu dois
+prouver ») : il part en ticket. L'`AGENTS.md` ou le `CLAUDE.md` du projet peut préciser une règle
+(sa commande de remplissage, ses données cloisonnées), pas la retirer.
+
 ### Étape 4 : Poster la review sur GitHub
 
 Une seule requête pour toute la review — corps global + commentaires inline :
