@@ -11,7 +11,7 @@ Cible demandée : $ARGUMENTS
 ## 0. La surcharge du projet
 
 Si le dépôt a `.claude/surcharges/pr-review.md`, lis-le d'abord : il complète cette commande, et la
-remplace là où ils se contredisent.
+remplace là où ils se contredisent — sauf les lignes rouges (étape 3), qu'elle précise sans en retirer.
 
 ## ⚠️ Règle absolue
 
@@ -130,16 +130,19 @@ Sur une application ouverte à des utilisateurs, le périmètre se relit aussi c
 2. Aucun mot de passe n'est lisible, par personne.
 3. Aucune saisie ne parle directement à la base : entrées validées, requêtes paramétrées.
 4. Chacun ne voit et ne modifie que ses données, même en changeant un identifiant dans la requête.
-5. Aucune clé côté client ni dans le dépôt : variables d'environnement, lues par le seul serveur.
+5. Aucune clé secrète côté client ni dans le dépôt : variables d'environnement, lues par le seul serveur.
 6. Chaque action a une limite de fréquence, pas seulement la connexion.
 7. Les sauvegardes existent et ont été restaurées au moins une fois.
 8. Rien de ce qui sert au développement n'est atteignable en production : mode test, bac à sable,
    compte de démo, commande de remplissage sans garde.
 
 Une ligne rouge que le périmètre enfreint, ou une action qu'il ajoute sans la respecter, est une
-faille de sécurité : 🔴. Un manquement déjà présent sur la base suit la règle commune (§ « Tu dois
-prouver ») : il part en ticket. L'`AGENTS.md` ou le `CLAUDE.md` du projet peut préciser une règle
-(sa commande de remplissage, ses données cloisonnées), pas la retirer.
+faille de sécurité : 🔴, quand un changement du code de la PR la répare. Ce qui se vérifie hors du
+dépôt (une restauration faite, un certificat renouvelé par le serveur) ne se relève que si le
+périmètre y touche, en 🟡 dans le corps de la review. Un manquement déjà présent sur la base suit la
+règle commune (§ « Tu dois prouver ») : il part en ticket. L'`AGENTS.md`, le `CLAUDE.md` ou la
+surcharge du projet peut préciser une règle (sa commande de remplissage, ses données cloisonnées),
+pas la retirer.
 
 ### Étape 4 : Poster la review sur GitHub
 
