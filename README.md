@@ -372,11 +372,16 @@ jobs:
 `edited` relance le scan quand la PR change de branche de base. `@main` suit ce dépôt ; un sha
 de commit à la place fige la version.
 
+Un runner auto-hébergé doit avoir git ≥ 2.36 (Ubuntu 22.04 livre 2.34) : en dessous, le scan
+échoue. ⛔ Ne pas en brancher un sur un dépôt **public** : une PR de fork peut modifier le workflow
+et y exécuter son propre code.
+
 **Rendre le scan obligatoire** : *Settings → Rules → Rulesets*, une règle sur la branche
 principale qui exige une pull request et le contrôle `secrets / scan`. ⛔ Sur un dépôt **privé**
 d'un plan gratuit, GitHub ne le permet pas : l'API des règles répond 403, « Upgrade to GitHub Pro
-or make this repository public ». Le scan y est rouge, la fusion reste possible : ne pas
-fusionner une PR rouge est alors une règle humaine.
+or make this repository public ». Le scan y est rouge, la fusion reste possible : ne fusionner que
+si `secrets / scan` est **vert** est alors une règle humaine. Vert, pas seulement « pas rouge » : un
+dernier commit marqué `[skip ci]` ne lance aucun scan.
 
 **Quand il trouve un secret** :
 
@@ -388,7 +393,15 @@ Une ligne exemptée ne bloque pas, mais le résultat du scan la liste, pour qu'e
 review. Le scan échoue aussi quand il n'a pas pu se faire : clone incomplet, betterleaks
 introuvable ou en erreur.
 
-**Ce qu'il ne voit pas** : un push direct sur la branche principale, sans PR.
+**Ce qu'il ne voit pas** :
+
+- un push direct sur la branche principale, sans PR ;
+- les fichiers que la config par défaut de betterleaks exclut : lockfiles (`package-lock.json`…),
+  `node_modules/`, images `.svg`, documents bureautiques… ;
+- le contenu d'une archive ou d'un texte en UTF-16, ce que produit `>` dans Windows
+  PowerShell 5.1. Le résultat liste les fichiers binaires, sans bloquer, pour qu'ils se voient en
+  review ;
+- le message d'un commit et le nom d'un fichier.
 
 ## Adapter à un projet
 

@@ -14,9 +14,15 @@
 #
 # Les lignes exemptées par un commentaire d'exemption sont listées à part, sans bloquer.
 #
+# Les fichiers que git tient pour binaires sont listés en dernier, sans bloquer : betterleaks
+# peut ne pas savoir les lire.
+#
+# Dans le rapport, le chemin d'un fichier en conflit de merge peut porter un préfixe « b/ ».
+#
 # Config, gabarit et liste d'empreintes ignorées sont ceux du garde local
 # (git-hooks/_garde-secrets.*). Les fichiers de config, les .gitattributes et les
-# variables GITLEAKS_* / BETTERLEAKS_* du dépôt examiné sont sans effet.
+# variables GITLEAKS_* / BETTERLEAKS_* du dépôt examiné sont sans effet, comme les réglages
+# d'affichage des diffs de la config git du runner.
 
 for variable in $(env | grep -oE '^(GITLEAKS|BETTERLEAKS)_[A-Za-z0-9_]*='); do
 	unset "${variable%=}"
@@ -78,7 +84,13 @@ mkdir "$tmp/vide" || echouer "Dossier temporaire impossible à créer."
 GIT_DIR=$dossier_git
 GIT_WORK_TREE=$tmp/vide
 GIT_INDEX_FILE=$tmp/index-absent
-export GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+GIT_ATTR_NOSYSTEM=1
+export GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_ATTR_NOSYSTEM
+
+plage=$base..$head
+fusions_simples="--max-parents=2 --diff-merges=remerge"
+fusions_octopus="--min-parents=3 --diff-merges=first-parent"
+diff_lisible="--no-color --text --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/"
 
 # Lance betterleaks sur les commits que désignent les options git log $1, options betterleaks
 # en plus dans $2…, et ajoute les trouvailles au fichier $rapport. Rend 0 rien trouvé,
@@ -109,11 +121,23 @@ passe() {
 	shift
 	: >"$rapport"
 	resultat=0
-	analyser "--max-parents=2 --diff-merges=remerge $base..$head" "$@" || resultat=3
+	analyser "$fusions_simples $diff_lisible $plage" "$@" || resultat=3
 	if [ "$octopus" -gt 0 ]; then
-		analyser "--min-parents=3 --diff-merges=first-parent $base..$head" "$@" || resultat=3
+		analyser "$fusions_octopus $diff_lisible $plage" "$@" || resultat=3
 	fi
 	return "$resultat"
+}
+
+# Ajoute à $tmp/binaires les fichiers que git tient pour binaires dans les commits que
+# désignent les options git log $@ : chemin et commit, un par ligne. Sort en 2 si git échoue.
+lister_binaires() {
+	git -c core.attributesFile= -c core.quotePath=false log --numstat --no-renames --diff-filter=d \
+		--no-color --no-ext-diff --no-textconv --format='commit %H' "$@" >"$tmp/numstat" 2>"$tmp/erreurs" ||
+		echouer "Liste des fichiers binaires impossible à établir." "$tmp/erreurs"
+	awk '
+		/^commit / { commit = substr($2, 1, 7) }
+		/^-\t-\t/ { print "    " substr($0, 5) "  commit " commit }
+	' "$tmp/numstat" >>"$tmp/binaires" || echouer "Liste des fichiers binaires impossible à établir."
 }
 
 passe "$tmp/trouvailles"
@@ -121,6 +145,10 @@ verdict=$?
 passe "$tmp/toutes" --ignore-gitleaks-allow
 grep -Fxv -f "$tmp/trouvailles" "$tmp/toutes" >"$tmp/exemptees"
 [ $? -le 1 ] || echouer "Comparaison des deux passes impossible."
+
+: >"$tmp/binaires"
+lister_binaires $fusions_simples "$plage"
+[ "$octopus" -eq 0 ] || lister_binaires $fusions_octopus "$plage"
 
 {
 	if [ "$verdict" = 3 ]; then
@@ -145,6 +173,14 @@ grep -Fxv -f "$tmp/trouvailles" "$tmp/toutes" >"$tmp/exemptees"
 		echo
 		echo '```'
 		cat "$tmp/exemptees"
+		echo '```'
+	fi
+	if [ -s "$tmp/binaires" ]; then
+		echo
+		echo "⚠️ Fichiers binaires, à vérifier en review (non bloquant) : betterleaks peut ne pas savoir les lire (archive, image, texte UTF-16)."
+		echo
+		echo '```'
+		cat "$tmp/binaires"
 		echo '```'
 	fi
 } | publier

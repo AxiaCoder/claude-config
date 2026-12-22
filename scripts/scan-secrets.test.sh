@@ -92,9 +92,9 @@ depot() {
 	commiter "$1" base.txt base
 }
 
-# Commit dans le dépôt $1 le fichier $2 au contenu $3.
+# Commit dans le dépôt $1 le fichier $2 au contenu $3, où « @ » vaut un octet nul.
 commiter() {
-	printf '%s\n' "$3" >"$1/$2"
+	printf '%s\n' "$3" | tr '@' '\000' >"$1/$2"
 	git -C "$1" add "$2"
 	git -C "$1" commit -q -m "commit de $2"
 }
@@ -111,6 +111,19 @@ fusion_qui_ajoute() {
 	commiter "$d_" "$nom_.txt" "travail"
 	git -C "$d_" merge -q --no-commit "$@" >/dev/null 2>&1
 	commiter "$d_" fusion.txt "$contenu_"
+}
+
+# Affiche $1 en UTF-16, au format de contenu de commiter.
+utf16() { printf '%s' "$1" | sed 's/./&@/g'; }
+
+# Affiche les 7 premiers caractères du commit de tête de la branche $2 du dépôt $1.
+court() { git -C "$1" rev-parse "$2" | cut -c1-7; }
+
+# Affiche le --log-opts attendu dans le dépôt $1 pour main..$2. $3… options de choix des commits.
+plage_attendue() {
+	plage_="$(git -C "$1" rev-parse main)..$(git -C "$1" rev-parse "$2")"
+	shift 2
+	echo "--log-opts=$* --no-color --text --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ $plage_"
 }
 
 # Lance le scan sur les arguments $3…. $1 code attendu · $2 libellé. Sortie dans $tmp/sortie.
@@ -133,6 +146,29 @@ argument() {
 	verdict "$3" "$trouve" "  passe $1 : $2"
 }
 
+# Vérifie que la section des fichiers binaires cite sur une même ligne le fichier $1 et le
+# commit $2. $3 libellé.
+binaire_liste() {
+	if sed -n "/$BINAIRES/,\$p" "$tmp/sortie" | grep -F -e "$1" | grep -qF -e "$2"; then trouve=LISTE; else trouve=ABSENT; fi
+	verdict LISTE "$trouve" "  $3"
+}
+
+# Lance la commande $2 une fois par réglage git « clé valeur » de $3…, posé dans la config
+# locale du dépôt $1 et rangé dans $reglage.
+sous_chaque_reglage() {
+	d_=$1 commande_=$2
+	shift 2
+	git -C "$d_" config diff.perso.textconv "wc -c"
+	for reglage; do
+		git -C "$d_" config "${reglage%% *}" "${reglage#* }"
+		"$commande_"
+		git -C "$d_" config --unset "${reglage%% *}"
+	done
+}
+echo '* -diff' >"$tmp/attributs-sans-diff"
+echo '* diff=perso' >"$tmp/attributs-textconv"
+
+BINAIRES="Fichiers binaires"
 SECRET="### ⛔ Secret détecté"
 PROPRE="### ✅ Aucun secret détecté"
 IMPOSSIBLE="### ⛔ Scan des secrets impossible"
@@ -148,7 +184,8 @@ commiter "$d" b.txt "toujours rien"
 scanner 0 "commits propres → 0" "$d" main propre
 sortie "$PROPRE (2 commit(s) examiné(s))" PRESENT "aucun secret, 2 commits"
 sortie "$EXEMPTEES" ABSENT "pas de liste d'exemptées"
-plage="--log-opts=--max-parents=2 --diff-merges=remerge $(git -C "$d" rev-parse main)..$(git -C "$d" rev-parse propre)"
+sortie "$BINAIRES" ABSENT "pas de section des binaires"
+plage=$(plage_attendue "$d" propre --max-parents=2 --diff-merges=remerge)
 for passe in 1 2; do
 	argument $passe "--validation=false" PRESENT
 	argument $passe "--redact" PRESENT
@@ -187,6 +224,9 @@ sortie "fusion.txt:1" PRESENT "le fichier de la résolution"
 fusion_qui_ajoute "$d" pieuvre "x FAUX-SECRET" cote-a cote-b
 verdict 3 "$(git -C "$d" rev-list --parents -1 pieuvre | awk '{ print NF - 1 }')" "merge à trois parents créé"
 scanner 1 "secret dans un merge à trois parents → 1" "$d" main pieuvre
+plage=$(plage_attendue "$d" pieuvre --min-parents=3 --diff-merges=first-parent)
+argument 1 "$plage" PRESENT
+argument 2 "$plage" PRESENT
 
 branche "$d" exemptee
 commiter "$d" e.txt "x LIGNE-EXEMPTEE"
@@ -202,6 +242,40 @@ avant=$(sed "/$EXEMPTEES/,\$d" "$tmp/sortie" | grep -oE '[ae]\.txt:1' | tr '\n' 
 apres=$(sed -n "/$EXEMPTEES/,\$p" "$tmp/sortie" | grep -oE '[ae]\.txt:1' | tr '\n' ' ')
 verdict "a.txt:1 " "$avant" "  liste des secrets : le secret seul"
 verdict "e.txt:1 " "$apres" "  liste des exemptées : l'exemptée seule"
+
+echo "— fichiers binaires —"
+branche "$d" zero
+commiter "$d" zero.txt "x FAUX-SECRET
+milieu@fin"
+scanner 1 "secret dans un texte à octet nul → 1" "$d" main zero
+sortie "zero.txt:1  (regle-essai)" PRESENT "fichier et règle"
+binaire_liste zero.txt "$(court "$d" zero)" "fichier à octet nul listé, avec son commit"
+
+branche "$d" binaire
+commiter "$d" u16.txt "$(utf16 "x FAUX-SECRET")"
+commit_binaire=$(court "$d" binaire)
+commiter "$d" a.txt "rien"
+export GITHUB_STEP_SUMMARY="$tmp/resume-binaire"
+scanner 0 "UTF-16 → 0, non bloquant" "$d" main binaire
+unset GITHUB_STEP_SUMMARY
+sortie "$PROPRE" PRESENT "aucun secret"
+binaire_liste u16.txt "$commit_binaire" "UTF-16 listé, avec son commit"
+verdict "" "$(sed -n "/$BINAIRES/,\$p" "$tmp/sortie" | grep -F a.txt)" "  fichier texte non listé"
+if grep -qF u16.txt "$tmp/resume-binaire"; then trouve=PRESENT; else trouve=ABSENT; fi
+verdict PRESENT "$trouve" "  résumé du job : UTF-16 listé"
+
+branche "$d" binaire-supprime binaire
+git -C "$d" rm -q u16.txt
+git -C "$d" commit -q -m "suppression"
+scanner 0 "binaire supprimé → 0" "$d" binaire binaire-supprime
+sortie "$BINAIRES" ABSENT "pas de section des binaires"
+
+fusion_qui_ajoute "$d" fusion-binaire "milieu@fin" cote-a
+scanner 0 "binaire dans la résolution d'un merge → 0" "$d" main fusion-binaire
+binaire_liste fusion.txt "$(court "$d" fusion-binaire)" "binaire du merge listé, avec son commit"
+fusion_qui_ajoute "$d" pieuvre-binaire "milieu@fin" cote-a cote-b
+scanner 0 "binaire dans un merge à trois parents → 0" "$d" main pieuvre-binaire
+binaire_liste fusion.txt "$(court "$d" pieuvre-binaire)" "binaire du merge à trois parents listé, avec son commit"
 
 echo "— résumé du job —"
 for cas in "0 exemptee" "1 fuite" "2 inconnue"; do
@@ -288,6 +362,13 @@ branche "$d" attributs
 commiter "$d" .gitattributes '* -diff'
 commiter "$d" a.txt "x FAUX-SECRET"
 scanner 1 ".gitattributes qui masque les diffs → 1" "$d" main attributs
+# Scanne la branche fuite de $d sous $reglage.
+fuite_sous_reglage() {
+	scanner 1 "config git ${reglage##*/} → 1" "$d" main fuite
+	sortie "a.txt:1  (regle-essai)" PRESENT "fichier bien nommé"
+}
+sous_chaque_reglage "$d" fuite_sous_reglage "color.ui always" "color.diff always" "diff.noprefix true" \
+	"core.attributesFile $tmp/attributs-sans-diff" "core.attributesFile $tmp/attributs-textconv"
 
 echo "— étapes du workflow —"
 # Écrit dans $2 le script `run:` de l'étape du workflow nommée $1.
@@ -495,6 +576,36 @@ $(git -C "$r" rev-parse HEAD):a.txt:github-pat:1"
 	jeton_neuf
 	commiter "$r" a.txt "token = \"$jeton\""
 	fuite_reelle attributs a.txt ".gitattributes qui masque les diffs"
+
+	branche "$r" reglages
+	jeton_neuf
+	commiter "$r" a.txt "token = \"$jeton\""
+	# Scanne la branche reglages de $r sous $reglage.
+	fuite_reelle_sous_reglage() {
+		scanner 1 "config git ${reglage##*/} → 1" "$r" main reglages
+		sortie "a.txt:1  (github-pat)" PRESENT "fichier et règle"
+	}
+	sous_chaque_reglage "$r" fuite_reelle_sous_reglage "color.ui always" \
+		"core.attributesFile $tmp/attributs-sans-diff" "core.attributesFile $tmp/attributs-textconv" \
+		"diff.noprefix true" "diff.mnemonicPrefix true" "diff.external true"
+
+	branche "$r" zero
+	jeton_neuf
+	commiter "$r" zero.txt "token = \"$jeton\"
+milieu@fin"
+	fuite_reelle zero zero.txt "jeton dans un texte à octet nul"
+
+	branche "$r" binaire
+	jeton_neuf
+	commiter "$r" u16.txt "$(utf16 "token = \"$jeton\"")"
+	scanner 0 "jeton en UTF-16 → 0, non bloquant" "$r" main binaire
+	binaire_liste u16.txt "$(court "$r" binaire)" "UTF-16 listé, avec son commit"
+	branche "$r" image
+	gzip -nc "$scan" >"$r/image.gz"
+	git -C "$r" add image.gz
+	git -C "$r" commit -q -m "image"
+	scanner 0 "archive gzip → 0, non bloquant" "$r" main image
+	binaire_liste image.gz "$(court "$r" image)" "archive listée, avec son commit"
 
 	printf '%s\n' "$tout_permis" >"$tmp/tout-permis.toml"
 	for var in GITLEAKS_CONFIG BETTERLEAKS_CONFIG; do
