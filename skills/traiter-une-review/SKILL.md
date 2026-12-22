@@ -392,6 +392,9 @@ de fusion** :
 | des checks, aucun `skipping` | `gh pr checks <n> --watch --fail-fast --interval 30` |
 | au moins un `skipping`, ou aucun check | attendre (Monitor, boucle `until`) qu'il ne rende plus ni `skipping` ni vide, puis la ligne du dessus |
 
+⚠️ **`Monitor` absent de tes outils** → dis-le à l'utilisateur avant de te rabattre sur la boucle
+`until` : un outil natif disparu se signale, il ne se contourne pas en silence.
+
 ⚠️ **Un `skipping` n'est pas un vert ici** quand son job teste `draft` dans son `if:` : rien n'a
 tourné. Un job écarté par un autre `if:` (un déploiement réservé à `main`, à `push`) reste
 `skipping` pour de bon : il ne s'attend pas.

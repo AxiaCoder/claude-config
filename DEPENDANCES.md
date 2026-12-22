@@ -40,3 +40,35 @@ l'installation : son essai réel tourne avec le binaire de `~/.claude/bin`.
 | `pnpm` | `post-write-lint`, dans un projet AdonisJS | le lint après écriture ne tourne pas |
 | `openssl` | `git-hooks/garde-secrets.test.sh`, essai réel seulement | le cas « clé privée PEM » est sauté |
 | une instance VictoriaMetrics et son adresse dans `env` | `collecteur-agents.py` | rien n'est envoyé |
+| le serveur MCP `chrome-devtools`, connecté | `agents/qa.md`, `skills/piloter-un-navigateur/SKILL.md` | `qa` se replie sur Playwright, ou rend la main |
+
+## Fourni par Claude Code
+
+Les outils et skills natifs que citent `skills/`, `commands/`, `agents/` et `CLAUDE.md`.
+⛔ **Un natif cité entre dans ce tableau dans le même commit.**
+
+Au démarrage, quand `claude --version` a changé, le hook `natifs-disparus.py` compare ce tableau
+aux outils et skills que la nouvelle version déclare ; la session suivante s'ouvre sur la liste de
+ceux qui manquent. Le hook lit les lignes dont la première cellule est un nom entre accents
+graves : le nom exact que Claude Code expose, type `outil` ou `skill`.
+
+| Nom | Type | Cité par |
+|---|---|---|
+| `Bash` | outil | `agents/*.md`, `commands/pr-review.md`, `skills/systematic-debugging/SKILL.md` |
+| `Read` | outil | `agents/*.md`, `commands/pr-review.md`, `skills/systematic-debugging/SKILL.md` |
+| `Write` | outil | `agents/dev.md`, `agents/tester.md` |
+| `Edit` | outil | `agents/dev.md`, `agents/tester.md` |
+| `Glob` | outil | `agents/*.md`, `commands/pr-review.md` |
+| `Grep` | outil | `agents/ci.md`, `agents/dev.md`, `agents/reviewer.md`, `agents/tester.md`, `commands/pr-review.md`, `skills/systematic-debugging/SKILL.md` |
+| `ToolSearch` | outil | `agents/qa.md`, `skills/piloter-un-navigateur/SKILL.md` |
+| `TaskStop` | outil | `agents/qa.md` |
+| `Monitor` | outil | `skills/traiter-une-review/SKILL.md` |
+| `Skill` | outil | `skills/audit-seo/SKILL.md` |
+| `Task` | outil | `skills/deleguer/SKILL.md`, `skills/systematic-debugging/SKILL.md` (cité aussi sous son autre nom, `Agent`) |
+| `WebSearch` | outil | `skills/systematic-debugging/SKILL.md` |
+| `WebFetch` | outil | `skills/systematic-debugging/SKILL.md` |
+| `ListAgents` | outil | `CLAUDE.md` |
+
+📌 **Un serveur MCP n'entre pas ici**, même ceux que les agents nomment (`mcp__chrome-devtools__*`) :
+Claude Code ne le fournit pas, et il ne figure au démarrage que s'il s'est connecté à temps. Il
+va dans « Supposé présent ».

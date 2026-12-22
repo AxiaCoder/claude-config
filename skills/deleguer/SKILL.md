@@ -32,6 +32,9 @@ l'entrée et n'instruit pas mieux qu'un de vingt.
 Ce qui reste en prose : **les extraits verbatim**. Un chemin seul oblige le sous-agent à relire ce
 que le parent a déjà lu.
 
+⚠️ **Ni `Agent` ni `Task` dans tes outils** → dis-le à l'utilisateur avant de faire le travail
+toi-même : un outil natif disparu se signale, il ne se contourne pas en silence.
+
 ```
 Task(subagent_type="dev", prompt="
 BUT: [une ligne]

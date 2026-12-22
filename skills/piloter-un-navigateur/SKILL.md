@@ -20,6 +20,11 @@ select:mcp__chrome-devtools__new_page,mcp__chrome-devtools__navigate_page,mcp__c
 pas de recherche : passe au repli. En session principale, demande d'abord à Axia de lancer `/mcp` — un
 serveur encore en connexion se rattrape là.
 
+⚠️ **Un outil qui manque se signale avant le repli** — `ToolSearch` absent de tes outils, ou le
+serveur injoignable : en session principale, dis-le à Axia avant de te rabattre ; sous `qa`, le
+rapport nomme l'outil manquant et le repli pris. Un repli silencieux cache une régression de
+Claude Code (`DEPENDANCES.md` § Fourni par Claude Code).
+
 ## 2. Les replis, dans l'ordre
 
 **`claude-in-chrome`, si tes outils l'ont** — la session principale l'a, `qa` non. Il agit dans le
