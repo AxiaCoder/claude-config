@@ -342,6 +342,54 @@ le dossier `.git/hooks` entier fonctionne — le relais se reconnaît et s'arrê
 Si un autre dossier est déjà déclaré en `core.hooksPath` global, l'installation avertit et
 n'y touche pas : le garde de push et le relais ne sont alors pas actifs.
 
+## Le scan des secrets sur les PR
+
+Le garde secrets ci-dessus ne tourne que sur un poste installé. Un commit fait depuis le site
+GitHub, par un bot ou depuis un autre poste lui échappe.
+[`scan-secrets.yml`](./.github/workflows/scan-secrets.yml) est un workflow réutilisable qui
+refait ce contrôle sur chaque commit d'une PR, avec le même betterleaks et la même config.
+
+⚠️ **Il alerte, il n'empêche pas la fuite.** Il tourne après le push : un secret qu'il trouve
+est déjà sur GitHub.
+
+**Brancher un dépôt**, public ou privé — un fichier `.github/workflows/secrets.yml` :
+
+```yaml
+name: Secrets
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+permissions:
+  contents: read
+jobs:
+  secrets:
+    uses: AxiaCoder/claude-config/.github/workflows/scan-secrets.yml@main
+    # Runner auto-hébergé, Linux x64 ou arm64 (ubuntu-latest par défaut) :
+    # with:
+    #   runs-on: '["self-hosted", "mon-runner"]'
+```
+
+`edited` relance le scan quand la PR change de branche de base. `@main` suit ce dépôt ; un sha
+de commit à la place fige la version.
+
+**Rendre le scan obligatoire** : *Settings → Rules → Rulesets*, une règle sur la branche
+principale qui exige une pull request et le contrôle `secrets / scan`. ⛔ Sur un dépôt **privé**
+d'un plan gratuit, GitHub ne le permet pas : l'API des règles répond 403, « Upgrade to GitHub Pro
+or make this repository public ». Le scan y est rouge, la fusion reste possible : ne pas
+fusionner une PR rouge est alors une règle humaine.
+
+**Quand il trouve un secret** :
+
+1. **Le révoquer**, chez le service qui l'a émis. Le retirer du code ne suffit pas.
+2. Réécrire l'historique de la branche (`git rebase -i`), puis la repousser. Un commit correctif
+   ne suffit pas : chaque commit est examiné.
+
+Une ligne exemptée ne bloque pas, mais le résultat du scan la liste, pour qu'elle se voie en
+review. Le scan échoue aussi quand il n'a pas pu se faire : clone incomplet, betterleaks
+introuvable ou en erreur.
+
+**Ce qu'il ne voit pas** : un push direct sur la branche principale, sans PR.
+
 ## Adapter à un projet
 
 Une commande ou un skill porte le cas général ; un projet le complète par un fichier
