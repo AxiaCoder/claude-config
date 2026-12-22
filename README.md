@@ -389,6 +389,10 @@ dernier commit marqué `[skip ci]` ne lance aucun scan.
 2. Réécrire l'historique de la branche (`git rebase -i`), puis la repousser. Un commit correctif
    ne suffit pas : chaque commit est examiné.
 
+**Un faux positif dans un binaire compilé** ne s'exempte pas par un commentaire. Ne pas versionner
+le binaire, ou ajouter l'empreinte `commit:fichier:règle:ligne` à `git-hooks/_garde-secrets.ignore`
+— ce dépôt est public, le chemin du fichier le devient aussi.
+
 Une ligne exemptée ne bloque pas, mais le résultat du scan la liste, pour qu'elle se voie en
 review. Le scan échoue aussi quand il n'a pas pu se faire : clone incomplet, betterleaks
 introuvable ou en erreur.
