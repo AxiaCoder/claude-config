@@ -473,6 +473,7 @@ sh git-hooks/relais.test.sh       # relais des hooks git
 sh git-hooks/pre-push.test.sh     # garde de push
 sh git-hooks/garde-public.test.sh # garde données personnelles
 sh git-hooks/garde-secrets.test.sh # garde secrets ; essai réel avec ~/.claude/bin/betterleaks
+sh scripts/scan-secrets.test.sh   # scan des secrets sur les PR ; même essai réel
 python3 hooks/guardrail.test.py
 python3 hooks/garde-push.test.py
 python3 hooks/statusline.test.py

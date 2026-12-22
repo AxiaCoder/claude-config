@@ -5,7 +5,8 @@
 #
 # Examine chaque commit de base..head avec betterleaks ($BETTERLEAKS, sinon celui du PATH) :
 # un secret ajouté puis retiré est trouvé. Un merge est examiné sur ce que sa résolution
-# ajoute (--diff-merges=remerge).
+# ajoute (--diff-merges=remerge) ; un merge à trois parents ou plus, que remerge saute,
+# sur tout ce qui le distingue de son premier parent.
 #
 # Sortie : 0 rien trouvé · 1 secret trouvé · 2 scan impossible ou échoué.
 # Le rapport donne fichier:ligne, la règle et le commit, jamais le secret. Il est aussi
@@ -68,6 +69,7 @@ head=$(git -C "$depot" rev-parse -q --verify "$3^{commit}" 2>/dev/null) || echou
 git -C "$depot" log -1 -s --diff-merges=remerge "$head" >/dev/null 2>&1 ||
 	echouer "Ce git ne connaît pas --diff-merges=remerge (git ≥ 2.36 requis) : $(git version)."
 nombre=$(git -C "$depot" rev-list --count "$base..$head" 2>/dev/null) || echouer "Historique illisible entre $2 et $3."
+octopus=$(git -C "$depot" rev-list --count --min-parents=3 "$base..$head" 2>/dev/null) || echouer "Historique illisible entre $2 et $3."
 
 tmp=$(mktemp -d) || echouer "Dossier temporaire impossible à créer."
 trap 'rm -rf "$tmp"' EXIT
@@ -78,29 +80,45 @@ GIT_WORK_TREE=$tmp/vide
 GIT_INDEX_FILE=$tmp/index-absent
 export GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 
-# Lance betterleaks sur la plage, options en plus dans $2…, et écrit les trouvailles dans le
-# fichier $1. Rend 0 rien trouvé, 3 secret trouvé ; sort en 2 si l'analyse échoue.
+# Lance betterleaks sur les commits que désignent les options git log $1, options betterleaks
+# en plus dans $2…, et ajoute les trouvailles au fichier $rapport. Rend 0 rien trouvé,
+# 3 secret trouvé ; sort en 2 si l'analyse échoue.
 analyser() {
-	rapport=$1
+	commits=$1
 	shift
 	"$binaire" git "$@" --validation=false --redact \
 		--config="$config/_garde-secrets.toml" --gitleaks-ignore-path="$config/_garde-secrets.ignore" \
 		--no-banner --no-color --log-level=error --exit-code=3 \
 		--report-format=template --report-template="$config/_garde-secrets.tmpl" --report-path=- \
-		--log-opts="--diff-merges=remerge $base..$head" "$tmp/vide" >"$rapport" 2>"$tmp/erreurs"
+		--log-opts="$commits" "$tmp/vide" >"$tmp/morceau" 2>"$tmp/erreurs"
 	code=$?
 	[ ! -s "$tmp/erreurs" ] || echouer "L'analyse de betterleaks a signalé une erreur (code $code)." "$tmp/erreurs"
 	case $code in
-	0) [ ! -s "$rapport" ] || echouer "betterleaks sort en 0 avec un rapport non vide." "$rapport" ;;
-	3) [ -s "$rapport" ] || echouer "betterleaks annonce un secret sans le situer." ;;
-	*) echouer "L'analyse de betterleaks a échoué (code $code)." "$rapport" ;;
+	0) [ ! -s "$tmp/morceau" ] || echouer "betterleaks sort en 0 avec un rapport non vide." "$tmp/morceau" ;;
+	3) [ -s "$tmp/morceau" ] || echouer "betterleaks annonce un secret sans le situer." ;;
+	*) echouer "L'analyse de betterleaks a échoué (code $code)." "$tmp/morceau" ;;
 	esac
+	cat "$tmp/morceau" >>"$rapport" || echouer "Rapport impossible à écrire."
 	return "$code"
 }
 
-analyser "$tmp/trouvailles"
+# Examine toute la plage et écrit les trouvailles dans le fichier $1, options betterleaks en
+# plus dans $2…. Rend 0 rien trouvé, 3 secret trouvé ; sort en 2 si une analyse échoue.
+passe() {
+	rapport=$1
+	shift
+	: >"$rapport"
+	resultat=0
+	analyser "--max-parents=2 --diff-merges=remerge $base..$head" "$@" || resultat=3
+	if [ "$octopus" -gt 0 ]; then
+		analyser "--min-parents=3 --diff-merges=first-parent $base..$head" "$@" || resultat=3
+	fi
+	return "$resultat"
+}
+
+passe "$tmp/trouvailles"
 verdict=$?
-analyser "$tmp/toutes" --ignore-gitleaks-allow
+passe "$tmp/toutes" --ignore-gitleaks-allow
 grep -Fxv -f "$tmp/trouvailles" "$tmp/toutes" >"$tmp/exemptees"
 [ $? -le 1 ] || echouer "Comparaison des deux passes impossible."
 
