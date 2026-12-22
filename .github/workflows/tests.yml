@@ -38,6 +38,7 @@ jobs:
       # Sauté en partie sur le runner, et dit dans sa sortie :
       # - git-hooks/garde-secrets.test.sh : l'essai réel avec betterleaks (binaire absent du runner).
       #   Le reste du fichier tourne.
+      # - scripts/scan-secrets.test.sh : idem, même binaire absent. Le reste du fichier tourne.
       - name: Lancer les tests
         run: |
           rouges=""
@@ -57,6 +58,7 @@ jobs:
           lancer sh git-hooks/pre-push.test.sh
           lancer sh git-hooks/garde-public.test.sh
           lancer sh git-hooks/garde-secrets.test.sh
+          lancer sh scripts/scan-secrets.test.sh
           lancer python3 hooks/guardrail.test.py
           lancer python3 hooks/garde-push.test.py
           lancer python3 hooks/statusline.test.py
