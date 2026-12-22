@@ -214,7 +214,6 @@ Un marqueur qui survit au rendu arrête l'installation avant d'écrire le fichie
 | `post-write-lint` | après `Write`, `Edit` | lance `pnpm lint` — sur un projet AdonisJS seulement |
 | `collecteur-agents` | au démarrage, à la fin d'un sous-agent | pousse les métriques par sous-agent ; sans adresse configurée, il s'abstient sans faire échouer la session |
 | `natifs-disparus` | au démarrage | quand `claude --version` a changé, contrôle en arrière-plan que les outils et skills natifs listés dans [`DEPENDANCES.md`](./DEPENDANCES.md#fourni-par-claude-code) existent toujours ; tant que l'un manque, chaque session s'ouvre sur son nom et le fichier qui le cite |
-| `commit-hors-depot` | à l'arrêt de la session | bloque l'arrêt une fois si la session laisse non commités des fichiers qu'elle a écrits dans un autre dépôt git, et demande de proposer le commit |
 | `statusline` | en continu | deux lignes : contexte et quotas, puis modèle, dossier, branche, PR |
 
 La télémétrie demande une instance VictoriaMetrics et son adresse dans le dossier perso
@@ -430,7 +429,6 @@ python3 hooks/guardrail.test.py
 python3 hooks/garde-push.test.py
 python3 hooks/statusline.test.py
 python3 hooks/collecteur-agents.test.py
-python3 hooks/commit-hors-depot.test.py
 python3 hooks/natifs-disparus.test.py
 python3 hooks/hooks-parite.test.py  # hooks de l'installation macOS = hooks du plugin
 python3 scripts/verifier-les-ecrits.test.py

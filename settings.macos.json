@@ -24,16 +24,6 @@
         ]
       }
     ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"{{CLAUDE_HOME}}/hooks/commit-hors-depot.py\""
-          }
-        ]
-      }
-    ],
     "SessionStart": [
       {
         "matcher": "*",
