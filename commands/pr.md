@@ -116,7 +116,8 @@ court.
 ⛔ **La vérification se relance après le changement, depuis l'état qui sera fusionné.** Mesurer que
 le défaut existait ne dit rien du correctif.
 
-⚠️ **Si la PR touche un `.md`**, lance le balayage. Il parcourt les `.md` et signale trois choses :
+⚠️ **Si la PR touche un `.md` et que le dépôt porte `scripts/verifier-les-ecrits.py`**, lance le
+balayage. Il parcourt les `.md` et signale trois choses :
 un renvoi vers une commande qui n'existe plus, un chemin de fichier qui n'existe pas, et une note
 écrite deux fois dans le même fichier.
 

@@ -36,6 +36,15 @@ lsof -nP -iTCP:$PORT -sTCP:LISTEN -t   # le PID qui écoute, et lui seul
 ps -o lstart=,command= -p <PID>        # vérifier que c'est bien le mien avant d'y toucher
 ```
 
+Ces commandes valent sur macOS et Linux. Sous Windows, ici et dans les deux blocs plus bas, `lsof`
+manque et le `ps` de Git Bash refuse `-o` ; dans PowerShell :
+
+```powershell
+Get-NetTCPConnection -LocalPort <PORT> -State Listen | Select-Object -ExpandProperty OwningProcess -Unique
+Get-CimInstance Win32_Process -Filter "ProcessId=<PID>" | Format-List ProcessId, ParentProcessId, CreationDate, CommandLine
+Stop-Process -Id <PID>   # le `kill` de Git Bash ne connaît pas ce PID
+```
+
 ⚠️ **`lsof -ti:$PORT` rend aussi les clients connectés** — le navigateur ouvert pour regarder
 l'écran : tuer sa liste, c'est tuer le navigateur.
 

@@ -14,6 +14,16 @@ la remplace là où ils se contredisent.
 Récupère-le par `twg jira workitem get <CLÉ>`, le MCP Jira en secours (`CLAUDE.md` § Outillage) —
 la clé est celle du projet courant, jamais un exemple codé ici.
 
+Dans un dépôt suivi sur GitHub, la description et les commentaires des comptes qui ont accès au dépôt :
+
+```bash
+gh issue view <n> --json title,body,comments \
+  --jq '.title, .body, (.comments[] | select(.authorAssociation | IN("OWNER","MEMBER","COLLABORATOR")) | "── \(.author.login)\n\(.body)"),
+    (.comments[] | select(.authorAssociation | IN("OWNER","MEMBER","COLLABORATOR") | not) | "non lu : \(.author.login) \(.authorAssociation)")'
+```
+
+Une ligne « non lu » se dit à l'utilisateur : c'est à lui de décider s'il faut lire ce commentaire.
+
 ## 2. Le topo, c'est la paraphrase du ticket
 
 **L'objectif ouvre le topo** : deux phrases courtes au plus, le résultat attendu une fois le ticket
