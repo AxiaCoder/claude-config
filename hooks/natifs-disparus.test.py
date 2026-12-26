@@ -169,11 +169,16 @@ def attendre_la_fin(dossier: pathlib.Path) -> bool:
 
 
 def vivant(pid: int) -> bool:
-    """Dit si le processus `pid` tourne encore."""
+    """Dit si le processus `pid` tourne encore ; un enfant terminé est récolté et compte pour mort."""
     if os.name == "nt":
         liste = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"],
                                capture_output=True, text=True, timeout=30).stdout
         return str(pid) in liste
+    try:
+        if os.waitpid(pid, os.WNOHANG)[0] == pid:
+            return False
+    except ChildProcessError:
+        pass
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
