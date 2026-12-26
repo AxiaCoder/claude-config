@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.3.0](https://github.com/AxiaCoder/claude-config/compare/atelier--v1.2.0...atelier--v1.3.0) (2026-12-26)
+
+
+### Features
+
+* **ci:** rien ne cherchait un secret dans une PR hors du poste ([#123](https://github.com/AxiaCoder/claude-config/issues/123)) ([f009365](https://github.com/AxiaCoder/claude-config/commit/f0093653a3e8ceef34de44c95af83d8f6d007b3c))
+* **hooks:** rien ne signalait qu'un outil natif dont on dépend avait disparu ([#111](https://github.com/AxiaCoder/claude-config/issues/111)) ([77658b5](https://github.com/AxiaCoder/claude-config/commit/77658b572357fdbf610391a6cfc6c5bd4a4e178a))
+* **pr-review:** la review ne relisait aucune ligne rouge de sécurité ([#120](https://github.com/AxiaCoder/claude-config/issues/120)) ([345bf72](https://github.com/AxiaCoder/claude-config/commit/345bf72fdd24f01b59d50e1b68028aee1db81c74))
+
+
+### Bug Fixes
+
+* **commands:** start-ticket laissait le ticket « À faire » et taisait son objectif ([#115](https://github.com/AxiaCoder/claude-config/issues/115)) ([d5fcbe2](https://github.com/AxiaCoder/claude-config/commit/d5fcbe29244ca2be0ece14a98c45e2eb1238b356))
+* **hooks:** le hook commit-hors-depot interrompait chaque fin de tour sans vider le brain ([#113](https://github.com/AxiaCoder/claude-config/issues/113)) ([affa9ef](https://github.com/AxiaCoder/claude-config/commit/affa9efe61075359417ad8077efbd4985ba52ea3))
+* **skills:** cadrer-un-visuel ne nommait plus l'outil de maquettes ([#109](https://github.com/AxiaCoder/claude-config/issues/109)) ([c694783](https://github.com/AxiaCoder/claude-config/commit/c694783d0694146be79bb4e567aff525d979dc64))
+* **skills:** des consignes supposaient un Mac, un script absent ou un ticket Jira ([#126](https://github.com/AxiaCoder/claude-config/issues/126)) ([99f8512](https://github.com/AxiaCoder/claude-config/commit/99f85122f9ebeb7de4248e35250d340a023261c9))
+
 ## [1.2.0](https://github.com/AxiaCoder/claude-config/compare/atelier--v1.1.0...atelier--v1.2.0) (2026-12-02)
 
 
