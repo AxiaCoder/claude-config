@@ -383,7 +383,9 @@ def verifier_sonde_sans_init_signalee_au_demarrage_suivant() -> list[str]:
             defauts.append("la sonde n'a pas lancé claude -p")
             return defauts
         attendre_la_fin(dossier)
-        time.sleep(3)
+        if not attendre(dossier / "config" / "natifs-claude" / "echec.txt"):
+            defauts.append("la sonde n'a pas écrit echec.txt")
+            return defauts
         second = lancer_complet(env)
         sortie = second.stdout
         version = _VERSION.split()[0]
