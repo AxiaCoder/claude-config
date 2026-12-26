@@ -19,6 +19,12 @@ _ICI = pathlib.Path(__file__).resolve().parent
 _HOOK = _ICI / "natifs-disparus.py"
 _VERSION = "9.9.9 (Claude Code)"
 
+_ECRIRE_PID = """
+provisoire = dossier / "pid.tmp"
+provisoire.write_text(str(os.getpid()))
+provisoire.replace(dossier / "pid.txt")
+"""
+
 _FAUX_CLAUDE = """
 import json, os, pathlib, sys, time
 dossier = pathlib.Path(__file__).parent
@@ -29,10 +35,10 @@ with (dossier / "appels.log").open("a", encoding="utf-8") as journal:
 if "--version" in sys.argv:
     print(%(version)r)
     sys.exit(0)
+%(ecrire_pid)s
 print(json.dumps({"type": "system", "subtype": "hook_started"}), flush=True)
 print(json.dumps({"type": "system", "subtype": "init", "claude_code_version": "9.9.9",
                   "tools": %(outils)r, "skills": []}), flush=True)
-(dossier / "pid.txt").write_text(str(os.getpid()))
 time.sleep(60)
 """
 
@@ -44,7 +50,7 @@ if "--version" in sys.argv:
     print(%(version)r)
     sys.exit(0)
 print(json.dumps({"type": "system", "subtype": "hook_started"}), flush=True)
-(dossier / "pid.txt").write_text(str(os.getpid()))
+%(ecrire_pid)s
 time.sleep(60)
 """
 
@@ -56,7 +62,7 @@ with (dossier / "appels.log").open("a", encoding="utf-8") as journal:
 if "--version" in sys.argv:
     print(%(version)r)
     sys.exit(0)
-(dossier / "pid.txt").write_text(str(os.getpid()))
+%(ecrire_pid)s
 print("erreur avant init", file=sys.stderr)
 sys.exit(2)
 """
@@ -104,13 +110,14 @@ def preparer(dossier: pathlib.Path, outils: list[str], corps: str = _FAUX_CLAUDE
     """Pose un faux `claude` dans `dossier/bin` et rend l'environnement qui le met en tête du PATH.
 
     Par défaut, le faux `claude` journalise chaque appel dans `dossier/bin/appels.log`, répond à
-    `--version`, sinon émet un `init` dont les outils sont `outils` puis dort 60 s. `corps`
-    remplace ce script.
+    `--version`, sinon écrit son pid dans `dossier/bin/pid.txt`, émet un `init` dont les outils
+    sont `outils` puis dort 60 s. `corps` remplace ce script.
     """
     bin_ = dossier / "bin"
     bin_.mkdir(parents=True)
     script = bin_ / "faux_claude.py"
-    script.write_text(corps % {"version": _VERSION, "outils": outils}, encoding="utf-8")
+    script.write_text(corps % {"version": _VERSION, "outils": outils, "ecrire_pid": _ECRIRE_PID},
+                      encoding="utf-8")
     if os.name == "nt":
         (bin_ / "claude.bat").write_text(f'@"{sys.executable}" "{script}" %*\r\n', encoding="utf-8")
     else:
