@@ -301,6 +301,6 @@ La destination est un paramètre du brief, pas une identité d'agent.
 ---
 
 Le style qui suit vaut pour les briefs de sous-agents et pour ce qu'ils rendent — **jamais pour
-les réponses à l'utilisateur**, qui restent régies par « Language » et « Comportement ».
+les réponses à l'utilisateur**, qui restent régies par « Langue » et « Comportement ».
 
 @CAVEMAN.md

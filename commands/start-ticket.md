@@ -14,6 +14,8 @@ la remplace là où ils se contredisent.
 Récupère-le par `twg jira workitem get <CLÉ>`, le MCP Jira en secours (`CLAUDE.md` § Outillage) —
 la clé est celle du projet courant, jamais un exemple codé ici.
 
+Dans un dépôt suivi sur GitHub : `gh issue view <n>`.
+
 ## 2. Le topo, c'est la paraphrase du ticket
 
 **L'objectif ouvre le topo** : deux phrases courtes au plus, le résultat attendu une fois le ticket
