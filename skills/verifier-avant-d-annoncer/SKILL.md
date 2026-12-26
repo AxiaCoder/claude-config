@@ -41,7 +41,8 @@ manque et le `ps` de Git Bash refuse `-o` ; dans PowerShell :
 
 ```powershell
 Get-NetTCPConnection -LocalPort <PORT> -State Listen | Select-Object -ExpandProperty OwningProcess -Unique
-Get-Process -Id <PID> | Select-Object Id, StartTime, Path   # le PID, son démarrage, son exécutable
+Get-CimInstance Win32_Process -Filter "ProcessId=<PID>" | Format-List ProcessId, ParentProcessId, CreationDate, CommandLine
+Stop-Process -Id <PID>   # le `kill` de Git Bash ne connaît pas ce PID
 ```
 
 ⚠️ **`lsof -ti:$PORT` rend aussi les clients connectés** — le navigateur ouvert pour regarder
