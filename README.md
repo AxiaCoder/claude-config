@@ -316,7 +316,7 @@ part au `pre-push`, vers tout remote. Il refuse si un secret s'y trouve, en list
   un mot de passe dans un fichier de test (`*.test.*`, `*.spec.*`, ou sous `test/`, `tests/`,
   `__tests__/`, `e2e/`), sauf un `.env*` ; une valeur en forme de phrase (majuscule au début, au
   moins quatre mots, point final), dans tout fichier. Un vrai mot de passe placé là n'est donc pas
-  signalé. Un jeton ou une clé d'API reste refusé partout. Le scan des PR suit les mêmes exceptions.
+  signalé. Un jeton ou une clé d'API y reste refusé. Le scan des PR suit les mêmes exceptions.
 - **Un faux positif s'exempte** par un commentaire `gitleaks:allow` sur la ligne. Ce
   commentaire est réservé à l'utilisateur : `guardrail.py` et `garde-push.py` refusent qu'un
   agent l'écrive.
@@ -410,6 +410,8 @@ introuvable ou en erreur.
 - le contenu d'une archive ou d'un texte en UTF-16, ce que produit `>` dans Windows
   PowerShell 5.1. Le résultat liste les fichiers binaires, sans bloquer, pour qu'ils se voient en
   review ;
+- un mot de passe couvert par les deux exceptions de `generic-password`
+  (§ [Hooks git globaux](#hooks-git-globaux)) ;
 - le message d'un commit et le nom d'un fichier.
 
 ## Adapter à un projet
