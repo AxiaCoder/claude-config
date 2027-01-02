@@ -244,6 +244,7 @@ commit_sans_garde "$p" "retiré"
 LIBELLE="secret ajouté puis retiré dans 2 commits → bloqué" pousse "$p" BLOQUE fuite
 stderr_contient "a.txt:1" "  stderr : fichier:ligne"
 stderr_contient "historique" "  stderr : réécrire l'historique"
+stderr_contient "git rev-parse <commit" "  stderr : empreinte au sha complet"
 stderr_contient "$CONTOURNEMENT=1" "  stderr : contournement"
 argument "--log-opts=$fusions$(git -C "$p" rev-parse main)..$(git -C "$p" rev-parse fuite)" PRESENT "commande : plage base..local, nouvelle branche"
 
