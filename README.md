@@ -307,8 +307,12 @@ part au `pre-push`, vers tout remote. Il refuse si un secret s'y trouve, en list
   merge-base avec la branche par défaut du remote, à défaut ceux que ce remote n'a pas — tout
   l'historique vers une URL sans nom de remote. Un merge est examiné sur ce que sa résolution
   ajoute (git ≥ 2.36 ; en deçà, les merges ne sont pas examinés et une ligne le signale). Un
+  merge à trois parents ou plus l'est sur tout ce qui le distingue de son premier parent : un
+  secret déjà poussé, ramené par une des autres branches, y fait donc refuser le push. Un
   secret ajouté puis retiré est trouvé : il faut réécrire l'historique, un commit correctif ne
   suffit pas.
+- **Les fichiers binaires sont listés au `pre-push`, sans bloquer** : betterleaks ne sait lire ni
+  une archive ni un texte en UTF-16. Ils sont à vérifier à la main.
 
 - **Aucun appel réseau** : la validation des secrets auprès des API est coupée
   (`--validation=false`).
