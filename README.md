@@ -508,6 +508,7 @@ sh git-hooks/pre-push.test.sh     # garde de push
 sh git-hooks/garde-public.test.sh # garde données personnelles
 sh git-hooks/garde-secrets.test.sh # garde secrets ; essai réel avec ~/.claude/bin/betterleaks
 sh scripts/scan-secrets.test.sh   # scan des secrets sur les PR ; même essai réel
+sh scripts/evals.test.sh          # lanceur des évals, avec un faux claude : aucun quota pris
 python3 hooks/guardrail.test.py
 python3 hooks/garde-push.test.py
 python3 hooks/statusline.test.py
@@ -526,8 +527,8 @@ python3 scripts/verifier-les-ecrits.py .   # renvois morts et notes en double da
 La CI les lance tous ([`.github/workflows/tests.yml`](./.github/workflows/tests.yml)) sur chaque
 PR prête à relire et sur chaque push vers `main`.
 
-**Les évals des skills** — ils se déclenchent quand il faut et respectent leurs règles — se lancent à
-la main, sur le quota du compte → [`evals/README.md`](./evals/README.md).
+**Les évals des skills** — ils se déclenchent quand il faut et respectent leurs règles — se lancent par
+`sh scripts/evals.sh [skill]`, sur le quota du compte, jamais en CI → [`evals/README.md`](./evals/README.md).
 
 **Désinstaller une installation isolée** (`~/.claude-config`, ou le dossier de `--dossier`).
 Rien d'autre n'a été touché — ni `~/.claude`, ni la config git globale.

@@ -8,6 +8,7 @@
 !/.gitattributes
 !/.github/
 !/.claude-plugin/
+!/.claude/
 !/release-please-config.json
 !/.release-please-manifest.json
 !/CHANGELOG.md
@@ -48,6 +49,11 @@
 !/skills/systematic-debugging/
 !/skills/traiter-une-review/
 !/skills/verifier-avant-d-annoncer/
+
+# Du dossier du projet, seules les surcharges de commandes entrent : réglages locaux et
+# worktrees y atterrissent aussi.
+/.claude/*
+!/.claude/surcharges/
 
 # Les déclarations de types que Claude Code écrit à côté d'un mod quand il le charge.
 /mods/*/.claude-plugin/types/

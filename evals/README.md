@@ -11,21 +11,23 @@ Un skill couvert a au moins un cas de chaque sorte : il se déclenche, il se tai
 
 ## Lancer
 
-Depuis la racine du dépôt :
-
 ```bash
-claude plugin eval . --scaffold --ablation none -j 4 --allow-tools Edit Write Bash --no-publish
-claude plugin eval . --ablation none --runs 1 --case 'cadrer-un-projet-*' --allow-tools Edit Write --no-publish   # un seul skill
+sh scripts/evals.sh                    # toute la suite
+sh scripts/evals.sh cadrer-un-projet   # un seul skill
 ```
 
-- La suite complète ouvre 27 sessions (9 cas, 3 essais), prises sur le quota du compte. Elle se lance à la main, après une
-  modification d'un skill couvert ou de sa `description`. La CI ne la lance pas.
+Le script pose les options nécessaires et transmet celles qu'on ajoute : `sh scripts/evals.sh cadrer-un-projet --runs 1`.
+
+- La suite complète ouvre 27 sessions (9 cas, 3 essais), un skill seul 9, prises sur le quota du compte. Elle se lance à
+  la main. Dans ce dépôt, `/pr` lance les cas de chaque skill modifié avant d'ouvrir la PR. La CI ne lance rien.
 - `--ablation none` est nécessaire : sans lui, le critère « le skill s'est déclenché » sort du score des cas qui en
   ont d'autres, ceux de la règle. Un skill muet peut alors y avoir 100 %. Il divise aussi les sessions par deux.
-- Les cas `systematic-debugging` demandent toujours `--scaffold` et `Bash`. `--scaffold` exécute leur `fixture.sh` sur
-  le poste, pour poser le script cassé.
+- `--scaffold` et `Bash` servent aux cas `systematic-debugging` : `--scaffold` exécute leur `fixture.sh` sur le poste,
+  pour poser le script cassé.
+- `--trust-plugin` évite la question de confiance du premier lancement, `--no-publish` garde le rapport sur le poste.
 - ⚠️ `Bash` n'est accordé que dans un bac à sable : intégré à macOS, fourni par `bubblewrap` et `socat` sous Linux,
-  absent de Windows hors WSL. Là, lancer les autres skills un par un, sans `Bash`.
+  absent de Windows hors WSL. Là, le script refuse la suite complète et `systematic-debugging` ; les autres skills se
+  lancent un par un.
 - Une éval tourne dans un dossier vide, sans `CLAUDE.md` ni réglages personnels.
 
 ## Ajouter un cas
@@ -35,6 +37,6 @@ le voir tomber :
 
 - **« se tait »** : dans une copie du dépôt, élargir la `description` du skill. Le cas doit passer au rouge ; une
   question trop simple reste verte quoi qu'on écrive.
-- **« règle »** : lancer avec `--ablation with-without`. Un critère aussi vert sans le plugin protège d'une
-  régression, mais ne montre pas l'apport du skill. Aujourd'hui, seuls `demande-le-hors-perimetre` et
-  `nomme-le-prochain-goulot` le montrent.
+- **« règle »** : lancer `sh scripts/evals.sh <skill> --ablation with-without`, qui double les sessions. Un critère
+  aussi vert sans le plugin protège d'une régression, mais ne montre pas l'apport du skill. Aujourd'hui, seuls
+  `demande-le-hors-perimetre` et `nomme-le-prochain-goulot` le montrent.

@@ -59,6 +59,7 @@ jobs:
           lancer sh git-hooks/garde-public.test.sh
           lancer sh git-hooks/garde-secrets.test.sh
           lancer sh scripts/scan-secrets.test.sh
+          lancer sh scripts/evals.test.sh
           lancer python3 hooks/guardrail.test.py
           lancer python3 hooks/garde-push.test.py
           lancer python3 hooks/statusline.test.py
