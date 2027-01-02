@@ -526,6 +526,9 @@ python3 scripts/verifier-les-ecrits.py .   # renvois morts et notes en double da
 La CI les lance tous ([`.github/workflows/tests.yml`](./.github/workflows/tests.yml)) sur chaque
 PR prête à relire et sur chaque push vers `main`.
 
+**Les évals des skills** — ils se déclenchent quand il faut et respectent leurs règles — se lancent à
+la main, sur le quota du compte → [`evals/README.md`](./evals/README.md).
+
 **Désinstaller une installation isolée** (`~/.claude-config`, ou le dossier de `--dossier`).
 Rien d'autre n'a été touché — ni `~/.claude`, ni la config git globale.
 
@@ -572,6 +575,7 @@ Ne jamais committer : `.claude.json` (il contient les jetons MCP en clair),
 | `agents/` | Sous-agents : `dev`, `tester`, `reviewer`, `qa`, `ci` |
 | `commands/` | Commandes globales : `/pr`, `/pr-review`, `/start-ticket`, `/new-ticket` |
 | `skills/` | Skills globaux |
+| `evals/` | Évals des skills, au format `claude plugin eval` |
 | `hooks/` | Hooks Claude Code et statusline |
 | `mods/` | Mods Claude Code : chaque sous-dossier qui a un `.claude-plugin/plugin.json` est chargé par l'installation, et porte sa propre règle. Retirer un mod = supprimer son dossier, puis relancer l'installation |
 | `git-hooks/` | Hooks git globaux : garde de push, garde secrets et relais ; version épinglée de betterleaks |

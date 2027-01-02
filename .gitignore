@@ -24,6 +24,7 @@
 !/mods/
 !/git-hooks/
 !/scripts/
+!/evals/
 !/exemple-perso/
 !/settings.base.json
 !/settings.windows.json
@@ -51,6 +52,9 @@
 # Les déclarations de types que Claude Code écrit à côté d'un mod quand il le charge.
 /mods/*/.claude-plugin/types/
 /mods/*/tsconfig.json
+
+# Les sorties de `claude plugin eval`.
+/evals/results/
 
 # Bytecode Python des hooks et des scripts
 __pycache__/
