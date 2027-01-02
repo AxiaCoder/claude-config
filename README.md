@@ -311,8 +311,11 @@ part au `pre-push`, vers tout remote. Il refuse si un secret s'y trouve, en list
   secret déjà poussé, ramené par une des autres branches, y fait donc refuser le push. Un
   secret ajouté puis retiré est trouvé : il faut réécrire l'historique, un commit correctif ne
   suffit pas.
-- **Les fichiers binaires sont listés au `pre-push`, sans bloquer** : betterleaks ne sait lire ni
-  une archive ni un texte en UTF-16. Ils sont à vérifier à la main.
+- **Un fichier binaire peut faire refuser le push** : son texte lisible est examiné. Le `pre-push`
+  liste aussi les binaires, 20 au plus, et cette liste ne bloque pas : betterleaks ne sait lire ni
+  une archive ni un texte en UTF-16, ils sont à vérifier à la main. Un faux positif s'y traite
+  comme dans le [scan des PR](#le-scan-des-secrets-sur-les-pr) : ne pas versionner le binaire, ou
+  ajouter son empreinte à `git-hooks/_garde-secrets.ignore`.
 
 - **Aucun appel réseau** : la validation des secrets auprès des API est coupée
   (`--validation=false`).

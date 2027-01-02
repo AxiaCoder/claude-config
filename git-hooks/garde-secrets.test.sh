@@ -520,6 +520,30 @@ commit_fichier "$b" "dossier un/été deux.bin" "milieu@fin"
 LIBELLE="binaire au nom à espaces et accents → passe" pousse "$b" PASSE nom-compose
 binaire_liste "    dossier un/été deux.bin  commit" "$(court "$b" nom-compose)" "nom entier, sans échappement"
 
+branche "$b" binaire-partage
+commit_fichier "$b" partage.bin "milieu@fin"
+git -C "$b" switch -q -c binaire-partage-2
+LIBELLE="2 refs, même commit à binaire → passe" pousse "$b" PASSE binaire-partage binaire-partage-2
+verdict 1 "$(grep -c 'partage\.bin' "$tmp/err")" "  binaire listé une seule fois"
+
+branche "$b" vingt-binaires
+i=1
+while [ $i -le 20 ]; do
+	printf 'a\000b\n' >"$b/lot$i.bin"
+	i=$((i + 1))
+done
+git -C "$b" add .
+git -C "$b" commit -q "$SANS_HOOK" -m lot
+LIBELLE="20 binaires → passe" pousse "$b" PASSE vingt-binaires
+verdict 20 "$(grep -c 'lot[0-9]*\.bin' "$tmp/err")" "  20 binaires listés"
+verdict 0 "$(grep -c 'autre(s)' "$tmp/err")" "  liste non tronquée"
+git -C "$b" switch -q -c vingt-deux-binaires
+commit_fichier "$b" lot21.bin "milieu@fin"
+commit_fichier "$b" lot22.bin "milieu@fin"
+LIBELLE="22 binaires → passe" pousse "$b" PASSE vingt-deux-binaires
+verdict 20 "$(grep -c 'lot[0-9]*\.bin' "$tmp/err")" "  20 binaires listés"
+stderr_contient "et 2 autre(s)" "  stderr : reste compté"
+
 branche "$b" ref-propre
 commit_fichier "$b" ref-propre.txt rien
 fusion_qui_ajoute "$b" ref-pieuvre "x FAUX-SECRET" cote-a cote-b
