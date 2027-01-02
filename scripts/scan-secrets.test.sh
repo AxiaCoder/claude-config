@@ -540,6 +540,29 @@ if [ -x "$reel" ]; then
 	fuite_reelle fuite a.txt "jeton ajouté puis retiré"
 	sed 's/^/    | /' "$tmp/sortie"
 
+	# Nom de champ et valeur assemblés : ce fichier ne contient aucune affectation en clair.
+	ligne_inventee="pass""word: 'Zk9v""Lq2pXw',"
+	branche "$r" invente-test
+	mkdir -p "$r/tests"
+	commiter "$r" tests/x.ts "$ligne_inventee"
+	scanner 0 "mot de passe inventé, tests/x.ts → 0" "$r" main invente-test
+	sortie "$PROPRE" PRESENT "aucun secret"
+	branche "$r" phrase
+	mkdir -p "$r/src"
+	commiter "$r" src/form.ts "pass""word: 'Le mot de passe actuel est incorrect.',"
+	scanner 0 "phrase, src/form.ts → 0" "$r" main phrase
+	sortie "$PROPRE" PRESENT "aucun secret"
+	branche "$r" invente-source
+	mkdir -p "$r/src"
+	commiter "$r" src/x.ts "$ligne_inventee"
+	scanner 1 "mot de passe inventé, src/x.ts → 1" "$r" main invente-source
+	sortie "src/x.ts:1  (generic-password)" PRESENT "fichier et règle"
+	branche "$r" env-test
+	mkdir -p "$r/tests"
+	commiter "$r" tests/.env.test "$ligne_inventee"
+	scanner 1 "mot de passe, tests/.env.test → 1" "$r" main env-test
+	sortie "tests/.env.test:1  (generic-password)" PRESENT "fichier et règle"
+
 	branche "$r" cote
 	commiter "$r" cote.txt "c"
 	jeton_neuf

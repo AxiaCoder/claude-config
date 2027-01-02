@@ -382,7 +382,7 @@ if [ -x "$reel" ]; then
 	depot_et_remote "$f"
 	ligne_inventee="$champ_actuel: '$invente',"
 
-	for chemin in x.test.ts x.spec.ts src/x.test.ts test/x.ts tests/x.ts a/tests/b/x.ts __tests__/x.ts e2e/x.ts; do
+	for chemin in x.test.ts x.spec.ts src/x.test.ts test/x.ts tests/x.ts a/tests/b/x.ts __tests__/x.ts e2e/x.ts tests/.foo.js src/.foo.test.ts; do
 		essai_chemin "$f" "$chemin" "$ligne_inventee" PASSE "mot de passe inventé, $chemin → passe"
 	done
 	pousse_chemin "$f" invente-test src/x.test.ts "$ligne_inventee" PASSE "mot de passe inventé, src/x.test.ts, push → passe"
@@ -396,6 +396,7 @@ if [ -x "$reel" ]; then
 
 	phrase="$champ_actuel: 'Le mot de passe actuel est incorrect.',"
 	essai_chemin "$f" src/form.ts "$phrase" PASSE "phrase → passe"
+	essai_chemin "$f" src/form.ts "$champ_actuel: 'Mot de passe incorrect.'," PASSE "phrase de quatre mots → passe"
 	essai_chemin "$f" src/form.ts "$champ_actuel: 'Le mot de passe a été refusé à la création.'," PASSE "phrase accentuée → passe"
 	essai_chemin "$f" src/form.ts "$champ_actuel: 'Échec de la vérification du compte.'," PASSE "phrase, majuscule accentuée en tête → passe"
 	essai_chemin "$f" src/form.ts "$champ_actuel: \"L'ancien mot de passe n'est pas valide.\"," PASSE "phrase entre guillemets doubles, apostrophes internes → passe"
@@ -409,9 +410,13 @@ if [ -x "$reel" ]; then
 
 	jeton_neuf
 	essai_chemin "$f" tests/x.test.ts "token = \"$jeton\"" BLOQUE "jeton GitHub, tests/x.test.ts → bloqué" github-pat
+	essai_chemin "$f" src/form.ts "$champ_actuel: 'Le jeton $jeton est refusé.'," BLOQUE "jeton GitHub dans une phrase → bloqué" github-pat
 
 	for chemin in tests/.env tests/.env.test e2e/.env.local .env.test.local; do
 		essai_chemin "$f" "$chemin" "$champ_env=$aleatoire" BLOQUE "mot de passe, $chemin → bloqué" generic-password
+	done
+	for chemin in .env.test.ts tests/.env.test.ts tests/.environment; do
+		essai_chemin "$f" "$chemin" "$champ: '$aleatoire'," BLOQUE "mot de passe, $chemin → bloqué" generic-password
 	done
 
 	for config in .gitleaks.toml .betterleaks.toml; do
