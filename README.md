@@ -307,8 +307,16 @@ part au `pre-push`, vers tout remote. Il refuse si un secret s'y trouve, en list
   merge-base avec la branche par défaut du remote, à défaut ceux que ce remote n'a pas — tout
   l'historique vers une URL sans nom de remote. Un merge est examiné sur ce que sa résolution
   ajoute (git ≥ 2.36 ; en deçà, les merges ne sont pas examinés et une ligne le signale). Un
+  merge à trois parents ou plus l'est sur tout ce qui le distingue de son premier parent : un
+  secret déjà poussé, ramené par une des autres branches, y fait donc refuser le push. Un
   secret ajouté puis retiré est trouvé : il faut réécrire l'historique, un commit correctif ne
   suffit pas.
+- **Un fichier binaire peut faire refuser le push** : son texte lisible est examiné, sauf
+  extension exclue par la config par défaut de betterleaks (`.exe`, `.dll`, `.png`, `.pdf`…). Le
+  `pre-push` liste aussi les binaires, 20 au plus, et cette liste ne bloque pas : betterleaks ne
+  sait lire ni une archive ni un texte en UTF-16, ils sont à vérifier à la main. Un faux positif
+  s'y traite comme dans le [scan des PR](#le-scan-des-secrets-sur-les-pr) : ne pas versionner le
+  binaire, ou ajouter son empreinte, au sha complet, à `git-hooks/_garde-secrets.ignore`.
 
 - **Aucun appel réseau** : la validation des secrets auprès des API est coupée
   (`--validation=false`).
@@ -396,7 +404,9 @@ dernier commit marqué `[skip ci]` ne lance aucun scan.
 
 **Un faux positif dans un binaire compilé** ne s'exempte pas par un commentaire. Ne pas versionner
 le binaire, ou ajouter l'empreinte `commit:fichier:règle:ligne` à `git-hooks/_garde-secrets.ignore`
-— ce dépôt est public, le chemin du fichier le devient aussi.
+— ce dépôt est public, le chemin du fichier le devient aussi. Le commit s'y écrit en entier : le
+rapport n'en donne que 7 caractères, `git rev-parse <commit affiché>` rend le reste. Une empreinte
+au sha court est ignorée.
 
 Une ligne exemptée ne bloque pas, mais le résultat du scan la liste, pour qu'elle se voie en
 review. Le scan échoue aussi quand il n'a pas pu se faire : clone incomplet, betterleaks
