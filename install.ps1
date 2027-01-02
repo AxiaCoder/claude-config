@@ -41,8 +41,8 @@
 .PARAMETER SansExternes
   N'installe rien de ce qui se telecharge (betterleaks) et desactive le garde
   secrets du pre-commit. Memorise dans <cible>/claude-config.sans-externes,
-  repris aux passes suivantes. Sans effet en installation isolee, qui ne
-  telecharge rien. Inventaire des outils externes : DEPENDANCES.md.
+  repris aux passes suivantes. Sans effet en installation isolee ou cumulee,
+  qui ne telechargent rien. Inventaire des outils externes : DEPENDANCES.md.
 
 .PARAMETER AvecExternes
   Defait -SansExternes : retire le memo et installe betterleaks.
@@ -52,7 +52,8 @@
 
 .NOTES
   betterleaks, a la version et au sha256 de git-hooks/betterleaks.version, est
-  telecharge dans <cible>/bin pour le garde secrets du pre-commit.
+  telecharge dans <cible>/bin pour le garde secrets du pre-commit, avec
+  -Remplacer seulement.
 #>
 #Requires -Version 7
 [CmdletBinding()]
@@ -269,6 +270,24 @@ if ($Cumul) {
   }
   $LinkedDirs = @('hooks')
 }
+# De cumuler a remplacer : ce que le cumul a pose part avant que les dossiers de
+# l'utilisateur ne soient sauvegardes, pour que la sauvegarde ne porte que les siens.
+if ($Remplace -and (Test-Path $LiensMemo)) {
+  Step "agents, commands, skills : elements de l'installation cumulee retires"
+  if (-not $WhatIfOnly) {
+    foreach ($entree in (Get-Content $LiensMemo -Raw | ConvertFrom-Json).PSObject.Properties) {
+      $item = Get-Item -LiteralPath (Join-Path $ClaudeHome $entree.Name) -Force -ErrorAction SilentlyContinue
+      if (-not $item) { continue }
+      if ($item.LinkType) {
+        # Le seul point de reparse : un Remove-Item recursif suivrait la jonction.
+        if (@($item.Target) -contains $entree.Value) { [System.IO.Directory]::Delete($item.FullName) }
+      }
+      elseif (-not $item.PSIsContainer -and (Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash -eq $entree.Value) {
+        [System.IO.File]::Delete($item.FullName)
+      }
+    }
+  }
+}
 foreach ($dir in $LinkedDirs) {
   $target = Join-Path $RenduDir $dir
   $source = Join-Path $Repo $dir
@@ -345,7 +364,7 @@ if ($Cumul) {
   $import = '@~/.claude/claude-config.cumul/CLAUDE.md'
   $votreMd = Join-Path $ClaudeHome 'CLAUDE.md'
   # Lu octet par octet (Latin-1) et complete en fin de fichier : ses octets restent les siens.
-  $contenu = if (Test-Path $votreMd) { [System.IO.File]::ReadAllText($votreMd, [System.Text.Encoding]::Latin1) } else { '' }
+  $contenu = if (Test-Path $votreMd) { [System.IO.File]::ReadAllText($votreMd, [System.Text.Encoding]::GetEncoding(28591)) } else { '' }
   $lignes = @($contenu -split '\r?\n' | ForEach-Object { $_.Trim() })
   if (-not $WhatIfOnly -and $lignes -cnotcontains $import) {
     $eol = if ($contenu.Contains("`r`n")) { "`r`n" } else { "`n" }
@@ -462,11 +481,11 @@ function Read-HooksMemo {
   return , $keys
 }
 function Test-UnderHooksDir($Hook) {
-  <# Tells whether a hook's command, markers expanded, names a file under <ClaudeHome>\hooks or <Repo>\hooks; each rooted word or quoted string is normalized, '\' and '/' alike. #>
+  <# Tells whether a hook's command, markers expanded, names a file under <ClaudeHome>\hooks or <Repo>\hooks (in cumulative mode, under our own hooks junction only); each rooted word or quoted string is normalized, '\' and '/' alike. #>
   $command = [string]$Hook.command
   $command = $command.Replace('{{CLAUDE_HOME}}', $ClaudeHome).Replace('{{PYTHON}}', $Python).Replace('{{REPO}}', $Repo)
   $sep = [IO.Path]::DirectorySeparatorChar
-  $hooksDirs = foreach ($base in $RenduDir, $Repo) {
+  $hooksDirs = foreach ($base in $(if ($Cumul) { $CumulDir } else { $ClaudeHome, $Repo })) {
     [IO.Path]::GetFullPath((Join-Path $base 'hooks').Replace('\', '/')).TrimEnd($sep) + $sep
   }
   $comparison = if ($sep -eq '\') { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }

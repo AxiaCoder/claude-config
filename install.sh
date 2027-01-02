@@ -32,8 +32,8 @@
 # reprennent sans --perso.
 #
 # betterleaks, à la version et au sha256 de git-hooks/betterleaks.version, est
-# téléchargé dans <cible>/bin pour le garde secrets du pre-commit, quand la cible
-# est ~/.claude : l'installation isolée ne télécharge rien. Inventaire des
+# téléchargé dans <cible>/bin pour le garde secrets du pre-commit, avec
+# --remplacer : les deux autres modes ne téléchargent rien. Inventaire des
 # outils externes : DEPENDANCES.md. --sans-externes n'installe rien de ce qui se
 # télécharge et désactive le garde secrets ; le choix est mémorisé dans
 # <cible>/claude-config.sans-externes, --avec-externes le défait.
@@ -255,6 +255,20 @@ PY
   LINKED_DIRS=(hooks)
 fi
 
+# De cumuler à remplacer : les liens du cumul partent avant que les dossiers de
+# l'utilisateur ne soient sauvegardés, pour que la sauvegarde ne porte que les siens.
+if [ "$REMPLACE" -eq 1 ] && [ -f "$CUMUL_DIR/liens.json" ]; then
+  echo "  agents, commands, skills : liens de l'installation cumulée retirés"
+  run python3 - "$CLAUDE_HOME" "$CUMUL_DIR/liens.json" <<'PY'
+import json, os, pathlib, sys
+home, memo_path = map(pathlib.Path, sys.argv[1:3])
+for relative, target in json.loads(memo_path.read_text(encoding="utf-8")).items():
+    path = home / relative
+    if path.is_symlink() and os.readlink(path) == target:
+        path.unlink()
+PY
+fi
+
 for dir in "${LINKED_DIRS[@]}"; do
   target="$RENDU_DIR/$dir"
   source="$REPO/$dir"
@@ -393,8 +407,11 @@ def render(text):
     return text
 
 
-HOOKS_DIRS = {path for base in ((cumul or home) / "hooks", repo / "hooks")
+HOOKS_DIRS = {path for base in (home / "hooks", repo / "hooks")
               for path in (os.path.normpath(str(base)), os.path.realpath(str(base)))}
+if cumul:
+    # Un hook câblé par l'utilisateur vers le dépôt est à lui : seul notre lien compte.
+    HOOKS_DIRS = {os.path.normpath(str(cumul / "hooks"))}
 HOOKS_MEMO = home / "claude-config.hooks.json"
 
 
@@ -421,7 +438,7 @@ def read_memo():
 
 
 def is_under_hooks_dir(hook):
-    """Tell whether a hook's command, markers expanded, names a file under <CLAUDE_HOME>/hooks or <REPO>/hooks.
+    """Tell whether a hook's command, markers expanded, names a file under one of HOOKS_DIRS.
 
     Each absolute word or quoted string of the command is normalized, `\\` read as `/`.
     """

@@ -91,8 +91,9 @@ PowerShell 7 (`pwsh`) et Git for Windows, dont le `sh` fait tourner les hooks gi
    - **`settings.json`** — les permissions du dépôt s'ajoutent aux vôtres. Une clé ou une variable
      `env` que vous avez déjà définie (`statusLine`, `model`…) est gardée, et listée avec les
      conflits si le dépôt en porte une autre.
-   - **Sous Windows**, agents et commandes sont copiés, pas liés : relancer l'installation après
-     un `git pull` les met à jour. Une copie que vous avez modifiée est gardée.
+   - **Après un `git pull`**, relancer l'installation pour recevoir les éléments ajoutés et retirer
+     ceux qui ont disparu. Sous Windows, c'est aussi ce qui met à jour les agents et les commandes :
+     ils y sont copiés, pas liés. Une copie que vous avez modifiée est gardée.
 
    `CLAUDE.md` et `settings.json` sont copiés dans `~/.claude/config-backup-<date>/` à la première passe.
 
@@ -188,7 +189,8 @@ travail git, où un `git clean -xdf` l'emporterait.
 `CLAUDE.md`, `CAVEMAN.md` et `settings.json` ne sont pas liés mais **rendus** : ils portent des
 chemins propres à la machine. Éditer `~/.claude/CLAUDE.md` ou `~/.claude/settings.json` à la
 main ne sert donc à rien — la prochaine installation les écrase. La source est ici, ou dans le
-dossier perso.
+dossier perso. En cumul, ces deux fichiers sont les vôtres et vos modifications y sont gardées ;
+c'est `~/.claude/claude-config.cumul/CLAUDE.md` qui est rendu.
 
 **`settings.json`** naît de quatre couches, chacune l'emportant sur la précédente, `env` fusionné
 clé par clé :
@@ -209,14 +211,15 @@ clé par clé :
 
 La fusion repart du `settings.json` existant : les clés que Claude Code écrit lui-même et que ce
 dépôt ne gère pas sont conservées. Sauf `hooks` et `permissions`, rebâtis à chaque passe à partir
-des couches : un hook retiré du dépôt ou du dossier perso disparaît du fichier rendu. Des hooks
+des couches — en cumul, `permissions` est complété, pas rebâti : un hook retiré du dépôt ou du dossier perso disparaît du fichier rendu. Des hooks
 existants, ceux d'autres outils — iTerm2… — sont conservés, après ceux des couches. L'installation
 mémorise les hooks qu'elle rend dans `~/.claude/claude-config.hooks.json` pour les reconnaître à
 la passe suivante : est à nous un hook qui y figure, ou dont la commande désigne un fichier sous
 `~/.claude/hooks` ou sous `hooks/` du dépôt ; tout autre est gardé.
 ⚠️ Un script à vous ne se range donc pas dans `~/.claude/hooks` : c'est un lien vers ce dépôt,
 et son hook y serait pris pour un hook du dépôt, effacé s'il n'y est pas déclaré. Le ranger
-ailleurs — dans le dossier perso, par exemple.
+ailleurs — dans le dossier perso, par exemple. En cumul, `~/.claude/hooks` est votre dossier :
+tout script y a sa place.
 L'état d'avant la passe est copié en `settings.json.prev`.
 
 | Marqueur | Remplacé par |
@@ -522,6 +525,13 @@ Get-Item ~\.claude\agents, ~\.claude\commands, ~\.claude\skills, ~\.claude\hooks
   ~\.claude\git-hooks | Select-Object Name, LinkType, Target      # Windows : <JONCTION>
 ```
 
+En cumul, `agents`, `commands`, `skills` et `hooks` sont vos dossiers, pas des liens. Ce que
+l'installation y a posé est listé dans `liens.json` :
+
+```bash
+cat ~/.claude/claude-config.cumul/liens.json      # Windows : Get-Content ~\.claude\claude-config.cumul\liens.json
+```
+
 Un lien manque → relancer l'installation.
 
 **Vérifier les hooks** après chaque fusion qui y touche → [`HOOKS.md`](./HOOKS.md), § La
@@ -576,6 +586,10 @@ Rien d'autre n'a été touché — ni `~/.claude`, ni la config git globale.
    `CLAUDE.md`, `CAVEMAN.md` et `settings.json` d'origine dans le **plus ancien**
    `~/.claude/config-backup-<date>/` — avec les vrais dossiers qu'un lien a remplacés : les
    remettre en place. Un fichier absent de la sauvegarde n'existait pas avant : le supprimer.
+   Si une installation cumulée a précédé, sa sauvegarde est la plus ancienne et ne porte que
+   `CLAUDE.md` et `settings.json` : `CAVEMAN.md` et les dossiers se reprennent dans la suivante,
+   faite par `--remplacer`. Supprimer aussi `~/.claude/claude-config.cumul`, après avoir retiré
+   son lien `hooks`.
    ⚠️ Ne pas garder le `settings.json` rendu : ses hooks pointeraient vers `~/.claude/hooks/`,
    qui n'existe plus, et échoueraient à chaque appel d'outil. `settings.json.prev` n'aide pas —
    il ne garde que l'état d'avant la dernière passe.

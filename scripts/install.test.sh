@@ -993,5 +993,59 @@ verdict commun "$(commandes cumul-hook-commun PreToolUse)" "hook commun retiré 
 installer_brut cumul-hook-commun
 verdict commun "$(commandes cumul-hook-commun PreToolUse)" "hook commun retiré du dépôt, passe suivante : toujours gardé"
 
+# Affiche combien de fois la commande $2 est câblée sur PreToolUse dans le montage $1.
+nb_hook() { commandes "$1" PreToolUse | tr ',' '\n' | grep -cxF "$2"; }
+
+# Des hooks que l'utilisateur a câblés lui-même vers un script du dépôt, en direct ou par un lien : gardés.
+socle_cumul cumul-hook-cable
+kh="$tmp/cumul-hook-cable/home/.claude"
+printf 'pass\n' >"$tmp/cumul-hook-cable/repo/hooks/x.py"
+mkdir "$kh/hooks"
+ln -s "$tmp/cumul-hook-cable/repo/hooks/x.py" "$kh/hooks/x.py"
+direct="python3 $tmp/cumul-hook-cable/repo/hooks/x.py"
+par_lien="python3 $kh/hooks/x.py"
+garde="$kh/claude-config.cumul/hooks/garde.sh"
+cat >"$kh/settings.json" <<EOF
+{"hooks": {"PreToolUse": [
+   {"matcher": "Write", "hooks": [{"type": "command", "command": "$direct"}]},
+   {"matcher": "Edit", "hooks": [{"type": "command", "command": "$par_lien"}]}]}}
+EOF
+for passe in 1re 2e; do
+	installer_brut cumul-hook-cable --cumuler; verdict 0 "$?" "hook câblé vers le dépôt, $passe passe : sans erreur"
+	verdict 1 "$(nb_hook cumul-hook-cable "$direct")" "hook câblé vers le dépôt, $passe passe : chemin direct gardé"
+	verdict 1 "$(nb_hook cumul-hook-cable "$par_lien")" "hook câblé vers le dépôt, $passe passe : chemin par lien gardé"
+	verdict 1 "$(nb_hook cumul-hook-cable "$garde")" "hook câblé vers le dépôt, $passe passe : hook du dépôt une fois"
+done
+printf '{"hooks": {"PreToolUse": []}}\n' >"$tmp/cumul-hook-cable/repo/settings.macos.json"
+installer_brut cumul-hook-cable; verdict 0 "$?" "hook câblé, dépôt sans hook : sans erreur"
+verdict 0 "$(nb_hook cumul-hook-cable "$garde")" "hook câblé, dépôt sans hook : celui du dépôt retiré"
+verdict 1 "$(nb_hook cumul-hook-cable "$direct")" "hook câblé, dépôt sans hook : chemin direct gardé"
+verdict 1 "$(nb_hook cumul-hook-cable "$par_lien")" "hook câblé, dépôt sans hook : chemin par lien gardé"
+
+# --remplacer après un cumul : la sauvegarde porte les fichiers et liens de l'utilisateur, pas ceux du cumul.
+socle_cumul cumul-sauvegarde
+chez_moi cumul-sauvegarde
+bh="$tmp/cumul-sauvegarde/home/.claude"
+ln -s "$tmp/cumul-sauvegarde/repo/agents/dev.md" "$bh/agents/mon-dev.md"
+(cd "$bh" && find agents commands skills ! -type d | LC_ALL=C sort) >"$tmp/cumul-sauvegarde/attendu"
+installer_brut cumul-sauvegarde --cumuler
+for f in agents/testeur.md commands/livrer.md skills/deleguer; do
+	verdict lie "$(etat_lien cumul-sauvegarde "$f" "$f")" "cumul avant --remplacer : $f lié"
+done
+mv "$tmp/cumul-sauvegarde/repo/commands/livrer.md" "$tmp/cumul-sauvegarde/"
+inventaire cumul-sauvegarde >"$tmp/cumul-sauvegarde/avant"
+installer_brut cumul-sauvegarde --remplacer --dry-run; verdict 0 "$?" "cumul puis --remplacer --dry-run : sans erreur"
+inventaire cumul-sauvegarde >"$tmp/cumul-sauvegarde/apres"
+verdict identique "$(comparer "$tmp/cumul-sauvegarde/avant" "$tmp/cumul-sauvegarde/apres")" "cumul puis --remplacer --dry-run : rien d'écrit"
+installer_brut cumul-sauvegarde --remplacer; verdict 0 "$?" "sauvegarde du cumul : --remplacer sans erreur"
+bs=$(dirname "$(echo "$bh"/config-backup-*/agents)")
+(cd "$bs" && find agents commands skills ! -type d | LC_ALL=C sort) >"$tmp/cumul-sauvegarde/obtenu"
+en_trop=$(grep -vxFf "$tmp/cumul-sauvegarde/attendu" "$tmp/cumul-sauvegarde/obtenu" | paste -sd, -)
+manquants=$(grep -vxFf "$tmp/cumul-sauvegarde/obtenu" "$tmp/cumul-sauvegarde/attendu" | paste -sd, -)
+verdict "(aucun)" "${en_trop:-(aucun)}" "sauvegarde du cumul : aucun lien posé par le cumul"
+verdict "(aucun)" "${manquants:-(aucun)}" "sauvegarde du cumul : tous les fichiers de l'utilisateur"
+verdict oui "$([ "$(readlink "$bs/agents/mon-dev.md")" = "$tmp/cumul-sauvegarde/repo/agents/dev.md" ] && echo oui || echo non)" "sauvegarde du cumul : lien de l'utilisateur gardé"
+verdict 'le mien' "$(cat "$bs/skills/perso/SKILL.md")" "sauvegarde du cumul : contenu de l'utilisateur intact"
+
 echo "$nb cas, $([ "$echec" -eq 0 ] && echo 'tous passent' || echo 'ECHEC')"
 exit "$echec"

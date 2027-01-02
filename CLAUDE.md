@@ -2,7 +2,7 @@
 
 > Rendu par `install.ps1` / `install.sh` depuis `claude-config` : le `CLAUDE.md` du
 > dossier perso y prend la place de son marqueur, avec les chemins de cette machine.
-> Ne pas éditer `~/.claude/CLAUDE.md` directement : la prochaine installation l'écrase.
+> Ne pas éditer le fichier rendu : la prochaine installation l'écrase.
 > La source est `CLAUDE.md` dans le repo.
 
 {{PERSO_CLAUDE_MD}}
