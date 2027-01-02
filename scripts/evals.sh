@@ -8,7 +8,8 @@
 #   sh scripts/evals.sh cadrer-un-projet --runs 1   options transmises telles quelles
 #
 # Chaque lancement ouvre des sessions prises sur le quota du compte. Une option transmise
-# l'emporte sur la même option posée ici. Un chemin relatif se lit depuis la racine du dépôt.
+# l'emporte sur la même option posée ici, sauf --allow-tools, qui s'ajoute : pour retirer un outil,
+# --disallow-tools. Un chemin relatif se lit depuis la racine du dépôt.
 #
 # Windows hors WSL n'a pas de bac à sable, donc pas de Bash : la suite complète et les skills
 # dont un cas a un case.yaml y sont refusés.
