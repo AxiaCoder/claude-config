@@ -211,11 +211,13 @@ clé par clé :
 
 La fusion repart du `settings.json` existant : les clés que Claude Code écrit lui-même et que ce
 dépôt ne gère pas sont conservées. Sauf `hooks` et `permissions`, rebâtis à chaque passe à partir
-des couches — en cumul, `permissions` est complété, pas rebâti : un hook retiré du dépôt ou du dossier perso disparaît du fichier rendu. Des hooks
+des couches : un hook retiré du dépôt ou du dossier perso disparaît du fichier rendu. Des hooks
 existants, ceux d'autres outils — iTerm2… — sont conservés, après ceux des couches. L'installation
 mémorise les hooks qu'elle rend dans `~/.claude/claude-config.hooks.json` pour les reconnaître à
 la passe suivante : est à nous un hook qui y figure, ou dont la commande désigne un fichier sous
-`~/.claude/hooks` ou sous `hooks/` du dépôt ; tout autre est gardé.
+`~/.claude/hooks` ou sous `hooks/` du dépôt ; tout autre est gardé. En cumul, `permissions` est
+complété et non rebâti, et n'est à nous qu'un hook mémorisé ou lu sous
+`~/.claude/claude-config.cumul/hooks`.
 ⚠️ Un script à vous ne se range donc pas dans `~/.claude/hooks` : c'est un lien vers ce dépôt,
 et son hook y serait pris pour un hook du dépôt, effacé s'il n'y est pas déclaré. Le ranger
 ailleurs — dans le dossier perso, par exemple. En cumul, `~/.claude/hooks` est votre dossier :
@@ -525,11 +527,16 @@ Get-Item ~\.claude\agents, ~\.claude\commands, ~\.claude\skills, ~\.claude\hooks
   ~\.claude\git-hooks | Select-Object Name, LinkType, Target      # Windows : <JONCTION>
 ```
 
-En cumul, `agents`, `commands`, `skills` et `hooks` sont vos dossiers, pas des liens. Ce que
-l'installation y a posé est listé dans `liens.json` :
+En cumul, `agents`, `commands`, `skills` et `hooks` sont vos dossiers, pas des liens : ce sont les
+éléments du dépôt qui sont liés dedans, et `hooks` sous `claude-config.cumul`.
 
 ```bash
-cat ~/.claude/claude-config.cumul/liens.json      # Windows : Get-Content ~\.claude\claude-config.cumul\liens.json
+ls -l ~/.claude/{agents,commands,skills,claude-config.cumul}      # macOS
+```
+
+```powershell
+Get-ChildItem ~\.claude\skills, ~\.claude\claude-config.cumul |
+  Select-Object Name, LinkType, Target      # Windows : agents et commandes sont des copies
 ```
 
 Un lien manque → relancer l'installation.
@@ -586,10 +593,12 @@ Rien d'autre n'a été touché — ni `~/.claude`, ni la config git globale.
    `CLAUDE.md`, `CAVEMAN.md` et `settings.json` d'origine dans le **plus ancien**
    `~/.claude/config-backup-<date>/` — avec les vrais dossiers qu'un lien a remplacés : les
    remettre en place. Un fichier absent de la sauvegarde n'existait pas avant : le supprimer.
-   Si une installation cumulée a précédé, sa sauvegarde est la plus ancienne et ne porte que
-   `CLAUDE.md` et `settings.json` : `CAVEMAN.md` et les dossiers se reprennent dans la suivante,
-   faite par `--remplacer`. Supprimer aussi `~/.claude/claude-config.cumul`, après avoir retiré
-   son lien `hooks`.
+   Si une installation cumulée a précédé, tout se reprend dans la sauvegarde faite au passage à
+   `--remplacer`, pas dans la plus ancienne : elle porte vos fichiers avec vos dernières
+   modifications. Y retirer ce que le cumul avait ajouté : la ligne d'import dans `CLAUDE.md` ; dans
+   `settings.json`, les hooks sous `claude-config.cumul` et les réglages listés dans
+   `~/.claude/claude-config.cumul/reglages.json`. Supprimer ensuite `~/.claude/claude-config.cumul`,
+   après avoir retiré son lien `hooks`.
    ⚠️ Ne pas garder le `settings.json` rendu : ses hooks pointeraient vers `~/.claude/hooks/`,
    qui n'existe plus, et échoueraient à chaque appel d'outil. `settings.json.prev` n'aide pas —
    il ne garde que l'état d'avant la dernière passe.

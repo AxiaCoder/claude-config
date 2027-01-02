@@ -931,7 +931,7 @@ installer_brut cumul-puis --cumuler
 installer_brut cumul-puis --remplacer; verdict 0 "$?" "cumul puis --remplacer : sans erreur"
 verdict lie "$(etat_lien cumul-puis agents agents)" "cumul puis --remplacer : agents lié en entier"
 verdict absent "$(existe "$ph/claude-config.cumul/liens.json")" "cumul puis --remplacer : mémoire des liens retirée"
-verdict absent "$(existe "$ph/claude-config.cumul/reglages.json")" "cumul puis --remplacer : mémoire des réglages retirée"
+verdict present "$(existe "$ph/claude-config.cumul/reglages.json")" "cumul puis --remplacer : mémoire des réglages gardée"
 verdict 1 "$(commandes cumul-puis PreToolUse | tr ',' '\n' | grep -c 'garde\.sh')" "cumul puis --remplacer : hook du dépôt non doublé"
 installer_brut cumul-puis; verdict 0 "$?" "--remplacer puis sans option : sans erreur"
 verdict lie "$(etat_lien cumul-puis agents agents)" "--remplacer puis sans option : reste en remplacement"
@@ -1046,6 +1046,48 @@ verdict "(aucun)" "${en_trop:-(aucun)}" "sauvegarde du cumul : aucun lien posé 
 verdict "(aucun)" "${manquants:-(aucun)}" "sauvegarde du cumul : tous les fichiers de l'utilisateur"
 verdict oui "$([ "$(readlink "$bs/agents/mon-dev.md")" = "$tmp/cumul-sauvegarde/repo/agents/dev.md" ] && echo oui || echo non)" "sauvegarde du cumul : lien de l'utilisateur gardé"
 verdict 'le mien' "$(cat "$bs/skills/perso/SKILL.md")" "sauvegarde du cumul : contenu de l'utilisateur intact"
+
+# Des liens de l'utilisateur identiques à ceux que le cumul poserait : ils restent à lui, jusque dans la sauvegarde.
+socle_cumul cumul-memes-liens
+mh="$tmp/cumul-memes-liens/home/.claude"
+mkdir "$mh/agents" "$mh/skills"
+for f in agents/dev.md skills/outil; do ln -s "$tmp/cumul-memes-liens/repo/$f" "$mh/$f"; done
+for passe in 1re 2e; do
+	installer_brut cumul-memes-liens --cumuler; verdict 0 "$?" "liens identiques, $passe passe : sans erreur"
+	verdict agents/dev.md,skills/outil "$(conflits cumul-memes-liens)" "liens identiques, $passe passe : listés en conflit, et eux seuls"
+	for f in agents/dev.md skills/outil; do
+		verdict lie "$(etat_lien cumul-memes-liens "$f" "$f")" "liens identiques, $passe passe : $f gardé"
+		verdict absent "$(grep -qF "\"$f\"" "$mh/claude-config.cumul/liens.json" && echo present || echo absent)" "liens identiques, $passe passe : $f absent de liens.json"
+	done
+	verdict present "$(grep -qF '"agents/testeur.md"' "$mh/claude-config.cumul/liens.json" && echo present || echo absent)" "liens identiques, $passe passe : lien du cumul dans liens.json"
+done
+installer_brut cumul-memes-liens --remplacer; verdict 0 "$?" "liens identiques puis --remplacer : sans erreur"
+ms=$(dirname "$(echo "$mh"/config-backup-*/agents)")
+verdict agents/dev.md,skills/outil "$(cd "$ms" && find agents skills -type l | LC_ALL=C sort | paste -sd, -)" "liens identiques puis --remplacer : eux seuls dans la sauvegarde"
+
+# Affiche la somme de contrôle de chaque fichier du dépôt du montage $1.
+sommes_depot() { (cd "$tmp/$1/repo" && find . ! -type d -exec cksum {} + | LC_ALL=C sort); }
+
+# --remplacer après un cumul, arrêté par un settings.json invalide, puis relancé sans option : reste en remplacement.
+socle_cumul cumul-remplacer-interrompu
+rh="$tmp/cumul-remplacer-interrompu/home/.claude"
+installer_brut cumul-remplacer-interrompu --cumuler
+sommes_depot cumul-remplacer-interrompu >"$tmp/cumul-remplacer-interrompu/depot-avant"
+cp "$rh/settings.json" "$tmp/cumul-remplacer-interrompu/settings.valide"
+printf '{ invalide\n' >"$rh/settings.json"
+installer_brut cumul-remplacer-interrompu --remplacer
+verdict refus "$([ "$?" -ne 0 ] && echo refus || echo accepte)" "--remplacer interrompu : passe en échec"
+verdict lie "$(etat_lien cumul-remplacer-interrompu agents agents)" "--remplacer interrompu : agents déjà lié en entier"
+verdict absent "$(existe "$rh/claude-config.cumul/liens.json")" "--remplacer interrompu : mémoire des liens déjà retirée"
+cp "$tmp/cumul-remplacer-interrompu/settings.valide" "$rh/settings.json"
+installer_brut cumul-remplacer-interrompu; verdict 0 "$?" "--remplacer interrompu, relance sans option : sans erreur"
+for d in agents commands skills hooks; do
+	verdict lie "$(etat_lien cumul-remplacer-interrompu "$d" "$d")" "--remplacer interrompu, relance sans option : $d lié en entier"
+done
+verdict absent "$(existe "$rh/claude-config.cumul/liens.json")" "--remplacer interrompu, relance sans option : pas de retour en cumul"
+verdict absent "$(existe "$tmp/cumul-remplacer-interrompu/home/.claude-config")" "--remplacer interrompu, relance sans option : ~/.claude-config non créé"
+sommes_depot cumul-remplacer-interrompu >"$tmp/cumul-remplacer-interrompu/depot-apres"
+verdict identique "$(comparer "$tmp/cumul-remplacer-interrompu/depot-avant" "$tmp/cumul-remplacer-interrompu/depot-apres")" "--remplacer interrompu puis relancé : dépôt intact"
 
 echo "$nb cas, $([ "$echec" -eq 0 ] && echo 'tous passent' || echo 'ECHEC')"
 exit "$echec"

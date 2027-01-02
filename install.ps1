@@ -184,14 +184,11 @@ if ($Cumul) {
     return [System.IO.Path]::GetRelativePath($Base, $Path).Replace('\', '/')
   }
   function Test-Ours($Item) {
-    <# Tells whether an item under ~/.claude was posed by us: a link we recorded, the very link this pass would pose, or a copy unchanged since we posed it. #>
-    $relative = Get-Relative $ClaudeHome $Item.FullName
-    $known = $memoLiens[$relative]
-    if ($Item.LinkType) {
-      $to = "$(@($Item.Target)[0])"
-      return ($to -eq $known) -or ($to -eq [System.IO.Path]::GetFullPath((Join-Path $Repo $relative)))
-    }
-    if ($Item.PSIsContainer -or -not $known) { return $false }
+    <# Tells whether an item under ~/.claude was posed by us: a link we recorded, or a copy unchanged since we posed it. #>
+    $known = $memoLiens[(Get-Relative $ClaudeHome $Item.FullName)]
+    if (-not $known) { return $false }
+    if ($Item.LinkType) { return "$(@($Item.Target)[0])" -eq $known }
+    if ($Item.PSIsContainer) { return $false }
     return (Get-FileHash -LiteralPath $Item.FullName -Algorithm SHA256).Hash -eq $known
   }
   function Get-AgentName($File) {
@@ -252,11 +249,12 @@ if ($Cumul) {
       New-Item -ItemType Directory -Force -Path (Split-Path $target) | Out-Null
       $existant = Get-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue
       if ($source.PSIsContainer) {
-        if (-not ($existant -and @($existant.Target) -contains $source.FullName)) {
-          if ($existant) { [System.IO.Directory]::Delete($target) }
-          New-Item -ItemType Junction -Path $target -Target $source.FullName | Out-Null
-        }
+        $dejaPose = $existant -and @($existant.Target) -contains $source.FullName
+        if ($existant -and -not $dejaPose) { [System.IO.Directory]::Delete($target) }
+        # Memorisee avant d'etre posee : une jonction sans memoire passerait pour celle de l'utilisateur.
         $memoLiens[$relatif] = $source.FullName
+        Set-Content $LiensMemo ($memoLiens | ConvertTo-Json) -Encoding utf8
+        if (-not $dejaPose) { New-Item -ItemType Junction -Path $target -Target $source.FullName | Out-Null }
       }
       else {
         if ($existant) { [System.IO.File]::Delete($target) }
@@ -276,7 +274,11 @@ if ($Remplace -and (Test-Path $LiensMemo)) {
   Step "agents, commands, skills : elements de l'installation cumulee retires"
   if (-not $WhatIfOnly) {
     foreach ($entree in (Get-Content $LiensMemo -Raw | ConvertFrom-Json).PSObject.Properties) {
-      $item = Get-Item -LiteralPath (Join-Path $ClaudeHome $entree.Name) -Force -ErrorAction SilentlyContinue
+      $chemin = Join-Path $ClaudeHome $entree.Name
+      # Derriere un dossier parent qui est un lien, le fichier est celui de la cible, peut-etre du depot.
+      $parent = Get-Item -LiteralPath (Split-Path $chemin) -Force -ErrorAction SilentlyContinue
+      if (-not $parent -or $parent.LinkType) { continue }
+      $item = Get-Item -LiteralPath $chemin -Force -ErrorAction SilentlyContinue
       if (-not $item) { continue }
       if ($item.LinkType) {
         # Le seul point de reparse : un Remove-Item recursif suivrait la jonction.
@@ -286,6 +288,7 @@ if ($Remplace -and (Test-Path $LiensMemo)) {
         [System.IO.File]::Delete($item.FullName)
       }
     }
+    Remove-Item -LiteralPath $LiensMemo -Force
   }
 }
 foreach ($dir in $LinkedDirs) {
@@ -819,10 +822,6 @@ elseif ($Cumul) {
 else {
   Write-Host "Lancer Claude Code sur cette configuration :"
   Write-Host "  `$env:CLAUDE_CONFIG_DIR='$ClaudeHome'; claude"
-}
-# Passe de cumuler a remplacer : la memoire du cumul ne vaut plus.
-if ($Remplace -and -not $WhatIfOnly) {
-  Remove-Item $LiensMemo, (Join-Path $CumulDir 'reglages.json') -Force -ErrorAction SilentlyContinue
 }
 if (Test-Path $BackupDir) { Write-Host "Sauvegarde : $BackupDir" }
 if ($GardeSecretsInactif) {

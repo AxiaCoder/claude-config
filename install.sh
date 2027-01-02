@@ -182,11 +182,8 @@ memo = json.loads(memo_path.read_text(encoding="utf-8")) if memo_path.exists() e
 
 
 def is_ours(path):
-    """Tell whether path is a link posed by a previous pass, or the very link this pass would pose."""
-    if not path.is_symlink():
-        return False
-    relative = path.relative_to(home)
-    return os.readlink(path) in (memo.get(str(relative)), str(repo / relative))
+    """Tell whether path is a link posed by a previous pass, as its memo records it."""
+    return path.is_symlink() and os.readlink(path) == memo.get(str(path.relative_to(home)))
 
 
 def agent_name(path):
@@ -266,6 +263,7 @@ for relative, target in json.loads(memo_path.read_text(encoding="utf-8")).items(
     path = home / relative
     if path.is_symlink() and os.readlink(path) == target:
         path.unlink()
+memo_path.unlink()
 PY
 fi
 
@@ -706,10 +704,6 @@ elif [ "$CUMULER" -eq 1 ]; then
 else
   echo "Lancer Claude Code sur cette configuration :"
   echo "  CLAUDE_CONFIG_DIR='$CLAUDE_HOME' claude"
-fi
-# Passé de cumuler à remplacer : la mémoire du cumul ne vaut plus.
-if [ "$REMPLACE" -eq 1 ] && [ -f "$CUMUL_DIR/liens.json" ]; then
-  run rm -f "$CUMUL_DIR/liens.json" "$CUMUL_DIR/reglages.json"
 fi
 [ -d "$BACKUP_DIR" ] && echo "Sauvegarde : $BACKUP_DIR"
 if [ "$GARDE_SECRETS_INACTIF" -eq 1 ]; then
