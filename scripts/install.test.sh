@@ -648,5 +648,350 @@ installer_brut remplacer; verdict 0 "$?" "existante : relance sans option sans e
 verdict absent "$(existe "$tmp/remplacer/home/.claude-config")" "existante : ~/.claude-config non créé"
 verdict annonce "$(grep -q 'conservée' "$tmp/remplacer/sortie" && echo annonce || echo muet)" "existante : ~/.claude annoncé conservé"
 
+# Pose dans le montage $1 un dépôt complet : trois agents, deux commandes, deux skills, un hook et des réglages.
+socle_cumul() {
+	monter "$1"
+	r="$tmp/$1/repo"
+	mkdir -p "$r/agents" "$r/commands" "$r/skills/deleguer" "$r/skills/outil" "$r/hooks" "$r/git-hooks"
+	for a in dev relecteur testeur; do printf -- '---\nname: %s\n---\ndépôt\n' "$a" >"$r/agents/$a.md"; done
+	for c in pr livrer; do printf 'dépôt\n' >"$r/commands/$c.md"; done
+	for s in deleguer outil; do printf -- '---\nname: %s\n---\ndépôt\n' "$s" >"$r/skills/$s/SKILL.md"; done
+	printf '#!/bin/sh\n' >"$r/hooks/garde.sh"
+	printf '# caveman du dépôt\n' >"$r/CAVEMAN.md"
+	cat >"$r/settings.base.json" <<'EOF'
+{"model": "depot", "theme": "depot", "env": {"A": "depot", "B": "depot"},
+ "permissions": {"allow": ["Read", "Grep"], "deny": ["Edit(x)"], "defaultMode": "auto"}}
+EOF
+	cat >"$r/settings.macos.json" <<'EOF'
+{"statusLine": {"type": "command", "command": "{{CLAUDE_HOME}}/hooks/ligne.sh"},
+ "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "{{CLAUDE_HOME}}/hooks/garde.sh"}]}]}}
+EOF
+}
+
+# Pose dans le ~/.claude du montage $1 une configuration d'utilisateur, dont des noms que le dépôt porte aussi.
+chez_moi() {
+	h="$tmp/$1/home/.claude"
+	mkdir -p "$h/agents/equipe" "$h/commands" "$h/skills/perso" "$h/skills/pr" "$h/hooks"
+	printf -- '---\nname: dev\n---\nle mien\n' >"$h/agents/dev.md"
+	printf -- '---\ndescription: x\nname: "Relecteur" # le mien\n---\nle mien\n' >"$h/agents/equipe/autre-nom.md"
+	printf 'le mien\n' >"$h/commands/outil.md"
+	printf 'le mien\n' >"$h/commands/perso.md"
+	printf 'le mien\n' >"$h/skills/pr/SKILL.md"
+	printf 'le mien\n' >"$h/skills/perso/SKILL.md"
+	printf 'le mien\n' >"$h/hooks/mien.sh"
+	printf '# mon CAVEMAN\n' >"$h/CAVEMAN.md"
+	printf '# mes règles\n' >"$h/CLAUDE.md"
+	cat >"$h/settings.json" <<EOF
+{"model": "le mien",
+ "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "$h/hooks/mien.sh"}]}],
+           "Stop": [{"hooks": [{"type": "command", "command": "fin"}]}]},
+ "statusLine": {"type": "command", "command": "la mienne"},
+ "env": {"A": "le mien", "M": "le mien"},
+ "permissions": {"defaultMode": "plan", "allow": ["Grep", "WebFetch"], "ask": ["Bash(rm *)"]},
+ "inconnue": [1]}
+EOF
+}
+
+# Affiche le chemin, le type et le contenu (sha256, ou cible du lien) de tout ce que porte le HOME du montage $1.
+inventaire() {
+	python3 - "$tmp/$1/home" <<'PY'
+import hashlib, pathlib, os, sys
+racine = pathlib.Path(sys.argv[1])
+for chemin in sorted(racine.rglob("*")):
+    nom = chemin.relative_to(racine)
+    if chemin.is_symlink():
+        print("lien", nom, os.readlink(chemin))
+    elif chemin.is_dir():
+        print("dossier", nom)
+    else:
+        print("fichier", nom, hashlib.sha256(chemin.read_bytes()).hexdigest())
+PY
+}
+
+# Dit si $3 dans le ~/.claude du montage $1 est un lien vers $2 du dépôt : « lie », « autre » ou « absent ».
+etat_lien() {
+	c="$tmp/$1/home/.claude/$3"
+	if [ -L "$c" ] && [ "$(readlink "$c")" -ef "$tmp/$1/repo/$2" ]; then
+		echo lie
+	elif [ -L "$c" ] || [ -e "$c" ]; then
+		echo autre
+	else
+		echo absent
+	fi
+}
+
+# Affiche, triés et séparés par des virgules, les conflits listés à la fin de la sortie du montage $1.
+conflits() {
+	c=$(sed -n '/^Conflits/,$s/^  - //p' "$tmp/$1/sortie" | LC_ALL=C sort | paste -sd, -)
+	echo "${c:-(aucun)}"
+}
+
+# Dit « identique » ou « differe » selon les fichiers $1 et $2.
+comparer() { cmp -s "$1" "$2" && echo identique || echo differe; }
+
+# --cumuler sur un ~/.claude peuplé : tout ce qui y était reste, à l'identique hors CLAUDE.md et settings.json.
+import_cumul='@~/.claude/claude-config.cumul/CLAUDE.md'
+socle_cumul cumul
+chez_moi cumul
+ch="$tmp/cumul/home/.claude"
+cp "$ch/settings.json" "$tmp/cumul/settings.origine"
+inventaire cumul >"$tmp/cumul/avant"
+printf '[user]\n\tname = x\n' >"$tmp/cumul/gitconfig"
+cp "$tmp/cumul/gitconfig" "$tmp/cumul/gitconfig.origine"
+installer_brut cumul --cumuler; verdict 0 "$?" "cumul : install sans erreur"
+inventaire cumul >"$tmp/cumul/apres"
+touches=$(grep -vE ' \.claude/(CLAUDE\.md|settings\.json) ' "$tmp/cumul/avant" | grep -vxFf "$tmp/cumul/apres")
+verdict "(aucun)" "${touches:-(aucun)}" "cumul : aucun fichier de l'utilisateur déplacé ni changé"
+verdict identique "$(comparer "$tmp/cumul/gitconfig.origine" "$tmp/cumul/gitconfig")" "cumul : config git globale intacte"
+verdict absent "$(existe "$tmp/cumul/home/.claude-config")" "cumul : ~/.claude-config non créé"
+verdict identique "$(comparer "$tmp/cumul/settings.origine" "$(echo "$ch"/config-backup-*/settings.json)")" "cumul : settings.json sauvegardé à l'identique"
+verdict '# mes règles' "$(cat "$ch"/config-backup-*/CLAUDE.md)" "cumul : CLAUDE.md sauvegardé à l'identique"
+
+# Liens un par un, et conflits de nom.
+verdict lie "$(etat_lien cumul agents/testeur.md agents/testeur.md)" "cumul : agent sans conflit lié"
+verdict lie "$(etat_lien cumul commands/livrer.md commands/livrer.md)" "cumul : commande sans conflit liée"
+verdict lie "$(etat_lien cumul skills/deleguer skills/deleguer)" "cumul : skill sans conflit lié"
+verdict lie "$(etat_lien cumul hooks claude-config.cumul/hooks)" "cumul : hooks lié sous claude-config.cumul"
+verdict absent "$(etat_lien cumul agents/relecteur.md agents/relecteur.md)" "cumul : même name en sous-dossier, agent non posé"
+verdict absent "$(etat_lien cumul commands/pr.md commands/pr.md)" "cumul : skill du même nom, commande non posée"
+verdict absent "$(etat_lien cumul skills/outil skills/outil)" "cumul : commande du même nom, skill non posé"
+verdict "agents/dev.md,agents/relecteur.md,commands/pr.md,settings.json : env.A,settings.json : model,settings.json : permissions.defaultMode,settings.json : statusLine,skills/outil" "$(conflits cumul)" "cumul : conflits listés, et eux seuls"
+
+# CLAUDE.md et CAVEMAN.md du dépôt rendus à part, celui de l'utilisateur complété d'une ligne.
+verdict "# mes règles||$import_cumul|" "$(rendu cumul)" "cumul : CLAUDE.md reçoit la ligne d'import"
+verdict '# avant||# apres|' "$(tr '\n' '|' <"$ch/claude-config.cumul/CLAUDE.md")" "cumul : règles du dépôt rendues à part"
+verdict '# caveman du dépôt' "$(cat "$ch/claude-config.cumul/CAVEMAN.md")" "cumul : CAVEMAN.md du dépôt à part"
+
+# settings.json complété sans rien retirer.
+verdict '"le mien"' "$(lire_json cumul model)" "cumul : model de l'utilisateur gardé"
+verdict '"la mienne"' "$(lire_json cumul statusLine.command)" "cumul : statusLine de l'utilisateur gardée"
+verdict '"plan"' "$(lire_json cumul permissions.defaultMode)" "cumul : defaultMode de l'utilisateur gardé"
+verdict '["Grep","WebFetch","Read"]' "$(lire_json cumul permissions.allow)" "cumul : allow réunis, sans doublon"
+verdict '["Bash(rm *)"]' "$(lire_json cumul permissions.ask)" "cumul : ask de l'utilisateur gardé"
+verdict '["Edit(x)"]' "$(lire_json cumul permissions.deny)" "cumul : deny du dépôt ajouté"
+verdict '{"A":"le mien","M":"le mien","B":"depot"}' "$(lire_json cumul env)" "cumul : env complété clé par clé"
+verdict '"depot"' "$(lire_json cumul theme)" "cumul : clé absente ajoutée"
+verdict '[1]' "$(lire_json cumul inconnue)" "cumul : clé inconnue du dépôt gardée"
+verdict "$ch/claude-config.cumul/hooks/garde.sh,$ch/hooks/mien.sh" "$(commandes cumul PreToolUse)" "cumul : hook du dépôt ajouté, le mien gardé"
+verdict fin "$(commandes cumul Stop)" "cumul : hook d'un autre événement gardé"
+
+# Relances, sans option puis avec : rien ne bouge.
+cp "$ch/settings.json" "$tmp/cumul/settings.passe1"
+mv "$ch"/config-backup-* "$tmp/cumul/sauvegarde-1"
+installer_brut cumul; verdict 0 "$?" "cumul relancé sans option : sans erreur"
+verdict identique "$(comparer "$tmp/cumul/settings.passe1" "$ch/settings.json")" "cumul relancé : settings.json identique à l'octet"
+verdict 1 "$(grep -cxF "$import_cumul" "$ch/CLAUDE.md")" "cumul relancé : une seule ligne d'import"
+verdict 0 "$(sauvegardes cumul)" "cumul relancé : aucune sauvegarde"
+verdict absent "$(existe "$tmp/cumul/home/.claude-config")" "cumul relancé sans option : ~/.claude-config non créé"
+verdict lie "$(etat_lien cumul agents/testeur.md agents/testeur.md)" "cumul relancé : lien d'agent gardé"
+verdict pas-lien "$([ -L "$ch/agents" ] && echo lien || echo pas-lien)" "cumul relancé sans option : agents reste un dossier"
+inventaire cumul >"$tmp/cumul/passe2"
+installer_brut cumul --cumuler; verdict 0 "$?" "cumul relancé avec l'option : sans erreur"
+inventaire cumul >"$tmp/cumul/passe3"
+verdict identique "$(comparer "$tmp/cumul/passe2" "$tmp/cumul/passe3")" "cumul, 3e passe : tout ~/.claude identique"
+
+# L'utilisateur crée après coup un agent du nom d'un lien posé : le sien gagne, le lien part ; il revient avec lui.
+printf -- '---\nname: testeur\n---\nle mien\n' >"$ch/agents/le-mien.md"
+installer_brut cumul; verdict 0 "$?" "conflit tardif : sans erreur"
+verdict absent "$(etat_lien cumul agents/testeur.md agents/testeur.md)" "conflit tardif : lien du dépôt retiré"
+verdict liste "$(conflits cumul | grep -q 'agents/testeur.md' && echo liste || echo muet)" "conflit tardif : listé"
+mv "$ch/agents/le-mien.md" "$tmp/cumul/"
+installer_brut cumul
+verdict lie "$(etat_lien cumul agents/testeur.md agents/testeur.md)" "conflit levé : lien du dépôt posé"
+
+# ~/.claude absent : tout est posé, aucun conflit.
+socle_cumul cumul-vierge
+rmdir "$tmp/cumul-vierge/home/.claude"
+vh="$tmp/cumul-vierge/home/.claude"
+installer_brut cumul-vierge --cumuler; verdict 0 "$?" "cumul vierge : install sans erreur"
+verdict "(aucun)" "$(conflits cumul-vierge)" "cumul vierge : aucun conflit"
+verdict "$import_cumul|" "$(rendu cumul-vierge)" "cumul vierge : CLAUDE.md réduit à l'import"
+verdict '"auto"' "$(lire_json cumul-vierge permissions.defaultMode)" "cumul vierge : defaultMode du dépôt posé"
+verdict "\"$vh/claude-config.cumul/hooks/ligne.sh\"" "$(lire_json cumul-vierge statusLine.command)" "cumul vierge : statusLine vers le lien hooks du cumul"
+
+# Une clé écrite après l'installation : la passe suivante laisse settings.json tel quel, ordre compris.
+python3 - "$vh/settings.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+d["ajoutee"] = True
+open(sys.argv[1], "w", encoding="utf-8").write(json.dumps(d, indent=2, ensure_ascii=False) + "\n")
+PY
+cp "$vh/settings.json" "$tmp/cumul-vierge/settings.ajout"
+installer_brut cumul-vierge; verdict 0 "$?" "clé ajoutée après coup : relance sans erreur"
+verdict identique "$(comparer "$tmp/cumul-vierge/settings.ajout" "$vh/settings.json")" "clé ajoutée après coup : settings.json identique à l'octet"
+
+# Le dépôt change : lien retiré, valeurs posées rafraîchies ou retirées, ajouts de l'utilisateur gardés.
+python3 - "$vh/settings.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+d["theme"] = "changé"
+d["permissions"]["allow"].append("Ajout")
+json.dump(d, open(sys.argv[1], "w", encoding="utf-8"))
+PY
+mkdir "$tmp/cumul-vierge/retires"
+mv "$tmp/cumul-vierge/repo/agents/dev.md" "$tmp/cumul-vierge/repo/commands/pr.md" "$tmp/cumul-vierge/repo/skills/outil" "$tmp/cumul-vierge/retires/"
+cat >"$tmp/cumul-vierge/repo/settings.base.json" <<'EOF'
+{"theme": "depot2", "env": {"B": "depot2"}, "permissions": {"allow": ["Grep", "Glob"], "defaultMode": "default"}}
+EOF
+sed -i.bak 's/ligne\.sh/ligne2.sh/; s/garde\.sh/garde2.sh/' "$tmp/cumul-vierge/repo/settings.macos.json"
+installer_brut cumul-vierge; verdict 0 "$?" "dépôt changé : relance sans erreur"
+for f in agents/dev.md commands/pr.md skills/outil; do
+	verdict retire "$([ -L "$vh/$f" ] && echo reste || echo retire)" "dépôt changé : lien $f retiré"
+done
+verdict lie "$(etat_lien cumul-vierge agents/testeur.md agents/testeur.md)" "dépôt changé : autres liens gardés"
+verdict "\"$vh/claude-config.cumul/hooks/ligne2.sh\"" "$(lire_json cumul-vierge statusLine.command)" "dépôt changé : statusLine rafraîchie"
+verdict "$vh/claude-config.cumul/hooks/garde2.sh" "$(commandes cumul-vierge PreToolUse)" "dépôt changé : hook remplacé, pas doublé"
+verdict "(absent)" "$(lire_json cumul-vierge model)" "dépôt changé : clé que le dépôt ne porte plus retirée"
+verdict '{"B":"depot2"}' "$(lire_json cumul-vierge env)" "dépôt changé : env rafraîchi et nettoyé"
+verdict '["Ajout","Grep","Glob"]' "$(lire_json cumul-vierge permissions.allow)" "dépôt changé : allow rafraîchi, ajout de l'utilisateur gardé"
+verdict "(absent)" "$(lire_json cumul-vierge permissions.deny)" "dépôt changé : liste deny vidée retirée"
+verdict '"default"' "$(lire_json cumul-vierge permissions.defaultMode)" "dépôt changé : defaultMode posé rafraîchi"
+verdict '"changé"' "$(lire_json cumul-vierge theme)" "dépôt changé : valeur modifiée par l'utilisateur gardée"
+verdict "settings.json : theme" "$(conflits cumul-vierge)" "dépôt changé : valeur modifiée listée"
+cp "$vh/settings.json" "$tmp/cumul-vierge/settings.avant"
+installer_brut cumul-vierge
+verdict identique "$(comparer "$tmp/cumul-vierge/settings.avant" "$vh/settings.json")" "dépôt changé, passe suivante : settings.json identique"
+
+# Le dépôt déménage : les liens posés suivent, aucun conflit avec eux-mêmes.
+socle_cumul cumul-demenage
+installer_brut cumul-demenage --cumuler
+mv "$tmp/cumul-demenage/repo" "$tmp/cumul-demenage/ancien"
+monter cumul-demenage
+mv "$tmp/cumul-demenage/repo" "$tmp/cumul-demenage/vide"
+mkdir "$tmp/cumul-demenage/nouveau"
+mv "$tmp/cumul-demenage/ancien" "$tmp/cumul-demenage/nouveau/repo"
+mkdir "$tmp/cumul-demenage/nouveau/home"
+mv "$tmp/cumul-demenage/home/.claude" "$tmp/cumul-demenage/nouveau/home/.claude"
+installer_brut cumul-demenage/nouveau; verdict 0 "$?" "dépôt déplacé : relance sans erreur"
+verdict lie "$(etat_lien cumul-demenage/nouveau agents/testeur.md agents/testeur.md)" "dépôt déplacé : lien d'agent refait"
+verdict lie "$(etat_lien cumul-demenage/nouveau skills/outil skills/outil)" "dépôt déplacé : lien de skill refait"
+verdict lie "$(etat_lien cumul-demenage/nouveau hooks claude-config.cumul/hooks)" "dépôt déplacé : lien hooks refait"
+verdict muet "$(conflits cumul-demenage/nouveau | grep -qE 'agents/|commands/|skills/' && echo liste || echo muet)" "dépôt déplacé : aucun conflit avec ses propres liens"
+
+# CLAUDE.md en CRLF, sans fin de ligne, ou portant déjà l'import.
+socle_cumul cumul-crlf
+printf '# mes\r\nrègles\r\n' >"$tmp/cumul-crlf/home/.claude/CLAUDE.md"
+installer_brut cumul-crlf --cumuler
+installer_brut cumul-crlf
+verdict 1 "$(grep -cF "$import_cumul" "$tmp/cumul-crlf/home/.claude/CLAUDE.md")" "CLAUDE.md CRLF : un seul import après deux passes"
+verdict 0 "$(LC_ALL=C grep -vc "$(printf '\r')\$" "$tmp/cumul-crlf/home/.claude/CLAUDE.md")" "CLAUDE.md CRLF : aucune ligne en LF"
+socle_cumul cumul-sans-eol
+printf '# mes règles' >"$tmp/cumul-sans-eol/home/.claude/CLAUDE.md"
+installer_brut cumul-sans-eol --cumuler
+verdict "# mes règles||$import_cumul|" "$(rendu cumul-sans-eol)" "CLAUDE.md sans fin de ligne : import sur sa propre ligne"
+socle_cumul cumul-deja
+printf '%s\n# mes règles\n' "$import_cumul" >"$tmp/cumul-deja/home/.claude/CLAUDE.md"
+installer_brut cumul-deja --cumuler
+verdict "$import_cumul|# mes règles|" "$(rendu cumul-deja)" "CLAUDE.md portant déjà l'import : inchangé"
+
+# --dry-run : rien d'écrit, à la première passe comme après ; conflits de nom listés.
+socle_cumul cumul-sec
+chez_moi cumul-sec
+inventaire cumul-sec >"$tmp/cumul-sec/avant"
+installer_brut cumul-sec --cumuler --dry-run; verdict 0 "$?" "cumul dry-run : sans erreur"
+inventaire cumul-sec >"$tmp/cumul-sec/apres"
+verdict identique "$(comparer "$tmp/cumul-sec/avant" "$tmp/cumul-sec/apres")" "cumul dry-run : rien d'écrit dans HOME"
+verdict 4 "$(conflits cumul-sec | tr ',' '\n' | grep -cxE 'agents/dev\.md|agents/relecteur\.md|commands/pr\.md|skills/outil')" "cumul dry-run : conflits de nom listés"
+verdict "(vide)" "$(hooks_path cumul-sec)" "cumul dry-run : config git globale intacte"
+installer_brut cumul-sec --cumuler
+mv "$tmp/cumul-sec/repo/agents/testeur.md" "$tmp/cumul-sec/"
+inventaire cumul-sec >"$tmp/cumul-sec/avant"
+installer_brut cumul-sec --dry-run; verdict 0 "$?" "cumul dry-run après installation : sans erreur"
+inventaire cumul-sec >"$tmp/cumul-sec/apres"
+verdict identique "$(comparer "$tmp/cumul-sec/avant" "$tmp/cumul-sec/apres")" "cumul dry-run après installation : rien d'écrit"
+
+# Options exclusives : refus, rien d'écrit.
+socle_cumul cumul-dossier
+installer_brut cumul-dossier --cumuler --dossier "$tmp/cumul-dossier/ailleurs"
+verdict refus "$([ "$?" -ne 0 ] && echo refus || echo accepte)" "--cumuler + --dossier : refus"
+verdict "dossier .claude" "$(inventaire cumul-dossier)" "--cumuler + --dossier : ~/.claude vide"
+verdict absent "$(existe "$tmp/cumul-dossier/ailleurs")" "--cumuler + --dossier : dossier non créé"
+socle_cumul cumul-remplacer
+installer_brut cumul-remplacer --cumuler --remplacer
+verdict refus "$([ "$?" -ne 0 ] && echo refus || echo accepte)" "--cumuler + --remplacer : refus"
+verdict "dossier .claude" "$(inventaire cumul-remplacer)" "--cumuler + --remplacer : ~/.claude vide"
+verdict "(vide)" "$(hooks_path cumul-remplacer)" "--cumuler + --remplacer : config git globale intacte"
+
+# Un dossier de ~/.claude déjà lié au dépôt : refus, rien d'écrit.
+for d in agents commands skills; do
+	socle_cumul "cumul-lie-$d"
+	ln -s "$tmp/cumul-lie-$d/repo/$d" "$tmp/cumul-lie-$d/home/.claude/$d"
+	inventaire "cumul-lie-$d" >"$tmp/cumul-lie-$d/avant"
+	installer_brut "cumul-lie-$d" --cumuler
+	verdict refus "$([ "$?" -ne 0 ] && echo refus || echo accepte)" "--cumuler, $d lié au dépôt : refus"
+	inventaire "cumul-lie-$d" >"$tmp/cumul-lie-$d/apres"
+	verdict identique "$(comparer "$tmp/cumul-lie-$d/avant" "$tmp/cumul-lie-$d/apres")" "--cumuler, $d lié au dépôt : rien d'écrit"
+done
+
+# --remplacer après un cumul : la mémoire du cumul part, et la passe sans option reste en remplacement.
+socle_cumul cumul-puis
+chez_moi cumul-puis
+ph="$tmp/cumul-puis/home/.claude"
+installer_brut cumul-puis --cumuler
+installer_brut cumul-puis --remplacer; verdict 0 "$?" "cumul puis --remplacer : sans erreur"
+verdict lie "$(etat_lien cumul-puis agents agents)" "cumul puis --remplacer : agents lié en entier"
+verdict absent "$(existe "$ph/claude-config.cumul/liens.json")" "cumul puis --remplacer : mémoire des liens retirée"
+verdict absent "$(existe "$ph/claude-config.cumul/reglages.json")" "cumul puis --remplacer : mémoire des réglages retirée"
+verdict 1 "$(commandes cumul-puis PreToolUse | tr ',' '\n' | grep -c 'garde\.sh')" "cumul puis --remplacer : hook du dépôt non doublé"
+installer_brut cumul-puis; verdict 0 "$?" "--remplacer puis sans option : sans erreur"
+verdict lie "$(etat_lien cumul-puis agents agents)" "--remplacer puis sans option : reste en remplacement"
+verdict absent "$(existe "$ph/claude-config.cumul/liens.json")" "--remplacer puis sans option : pas de retour en cumul"
+
+# --dry-run liste les mêmes conflits que l'installation, réglages compris, sans rien écrire.
+socle_cumul cumul-sec-reglages
+chez_moi cumul-sec-reglages
+inventaire cumul-sec-reglages >"$tmp/cumul-sec-reglages/avant"
+installer_brut cumul-sec-reglages --cumuler --dry-run; verdict 0 "$?" "dry-run, réglages en conflit : sans erreur"
+conflits_sec=$(conflits cumul-sec-reglages)
+inventaire cumul-sec-reglages >"$tmp/cumul-sec-reglages/apres"
+verdict identique "$(comparer "$tmp/cumul-sec-reglages/avant" "$tmp/cumul-sec-reglages/apres")" "dry-run, réglages en conflit : rien d'écrit"
+verdict liste "$(echo "$conflits_sec" | tr ',' '\n' | grep -qxF 'settings.json : model' && echo liste || echo muet)" "dry-run, réglages en conflit : model listé"
+installer_brut cumul-sec-reglages --cumuler
+verdict "$(conflits cumul-sec-reglages)" "$conflits_sec" "dry-run : mêmes conflits que l'installation"
+
+# Des liens de l'utilisateur vers le dépôt, sous ses propres noms : gardés d'une passe à l'autre.
+socle_cumul cumul-liens
+lh="$tmp/cumul-liens/home/.claude"
+mkdir -p "$lh/agents" "$lh/skills" "$tmp/cumul-liens/repo/perso/mon-skill"
+printf 'le mien\n' >"$tmp/cumul-liens/repo/perso/mon-skill/SKILL.md"
+ln -s "$tmp/cumul-liens/repo/agents/dev.md" "$lh/agents/mon-dev.md"
+ln -s "$tmp/cumul-liens/repo/perso/mon-skill" "$lh/skills/mon-skill"
+for passe in 1re 2e; do
+	installer_brut cumul-liens --cumuler; verdict 0 "$?" "liens de l'utilisateur, $passe passe : sans erreur"
+	verdict lie "$(etat_lien cumul-liens agents/dev.md agents/mon-dev.md)" "liens de l'utilisateur, $passe passe : agent gardé"
+	verdict lie "$(etat_lien cumul-liens perso/mon-skill skills/mon-skill)" "liens de l'utilisateur, $passe passe : skill gardé"
+	verdict absent "$(etat_lien cumul-liens agents/dev.md agents/dev.md)" "liens de l'utilisateur, $passe passe : agent de même name non posé"
+	verdict agents/dev.md "$(conflits cumul-liens)" "liens de l'utilisateur, $passe passe : seul conflit listé"
+done
+
+# Une passe arrêtée au milieu des liens, puis relancée : ses propres liens ne sont pas des conflits.
+socle_cumul cumul-interrompu
+ih="$tmp/cumul-interrompu/home/.claude"
+mkdir "$ih/skills"
+chmod 555 "$ih/skills"
+installer_brut cumul-interrompu --cumuler
+verdict refus "$([ "$?" -ne 0 ] && echo refus || echo accepte)" "cumul interrompu : 1re passe en échec"
+verdict lie "$(etat_lien cumul-interrompu agents/dev.md agents/dev.md)" "cumul interrompu : agents déjà liés"
+chmod 755 "$ih/skills"
+installer_brut cumul-interrompu --cumuler; verdict 0 "$?" "cumul interrompu : relance sans erreur"
+verdict "(aucun)" "$(conflits cumul-interrompu)" "cumul interrompu : aucun conflit à la relance"
+verdict lie "$(etat_lien cumul-interrompu agents/dev.md agents/dev.md)" "cumul interrompu : lien d'agent gardé"
+verdict lie "$(etat_lien cumul-interrompu skills/outil skills/outil)" "cumul interrompu : lien de skill posé"
+
+# Un hook que l'utilisateur et le dépôt ont tous deux : présent une fois, gardé quand le dépôt le retire.
+socle_cumul cumul-hook-commun
+bloc_commun='{"matcher": "Bash", "hooks": [{"type": "command", "command": "commun"}]}'
+printf '{"hooks": {"PreToolUse": [%s]}}\n' "$bloc_commun" >"$tmp/cumul-hook-commun/home/.claude/settings.json"
+printf '{"hooks": {"PreToolUse": [%s]}}\n' "$bloc_commun" >"$tmp/cumul-hook-commun/repo/settings.macos.json"
+installer_brut cumul-hook-commun --cumuler
+verdict commun "$(commandes cumul-hook-commun PreToolUse)" "hook commun, 1re passe : présent une fois"
+installer_brut cumul-hook-commun
+verdict commun "$(commandes cumul-hook-commun PreToolUse)" "hook commun, 2e passe : présent une fois"
+printf '{"hooks": {"PreToolUse": []}}\n' >"$tmp/cumul-hook-commun/repo/settings.macos.json"
+installer_brut cumul-hook-commun; verdict 0 "$?" "hook commun retiré du dépôt : sans erreur"
+verdict commun "$(commandes cumul-hook-commun PreToolUse)" "hook commun retiré du dépôt : celui de l'utilisateur gardé"
+installer_brut cumul-hook-commun
+verdict commun "$(commandes cumul-hook-commun PreToolUse)" "hook commun retiré du dépôt, passe suivante : toujours gardé"
+
 echo "$nb cas, $([ "$echec" -eq 0 ] && echo 'tous passent' || echo 'ECHEC')"
 exit "$echec"

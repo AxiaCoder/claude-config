@@ -182,11 +182,11 @@ memo = json.loads(memo_path.read_text(encoding="utf-8")) if memo_path.exists() e
 
 
 def is_ours(path):
-    """Tell whether path is a link posed by a previous pass, or a link into this repo."""
+    """Tell whether path is a link posed by a previous pass, or the very link this pass would pose."""
     if not path.is_symlink():
         return False
-    target = os.readlink(path)
-    return target == memo.get(str(path.relative_to(home))) or target.startswith(str(repo) + os.sep)
+    relative = path.relative_to(home)
+    return os.readlink(path) in (memo.get(str(relative)), str(repo / relative))
 
 
 def agent_name(path):
@@ -226,10 +226,20 @@ for source, taken in items:
 
 stale = [path for kind in ("agents", "commands", "skills") if (home / kind).is_dir()
          for path in sorted((home / kind).iterdir())
-         if is_ours(path) and str(path.relative_to(home)) not in wanted]
+         if str(path.relative_to(home)) in memo and str(path.relative_to(home)) not in wanted and is_ours(path)]
 added = [relative for relative, source in wanted.items()
          if not (home / relative).is_symlink() or os.readlink(home / relative) != source]
+
+
+
+def remember(links):
+    """Write the memo of the links posed: relative path to target."""
+    memo_path.write_text(json.dumps(links, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
 if not dry_run:
+    # Les anciens liens restent mémorisés jusqu'au bout : une passe interrompue doit les reconnaître.
+    remember({**wanted, **memo})
     for path in stale:
         path.unlink()
     for relative in added:
@@ -238,7 +248,7 @@ if not dry_run:
         if target.is_symlink():
             target.unlink()
         target.symlink_to(wanted[relative])
-    memo_path.write_text(json.dumps(wanted, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    remember(wanted)
 conflicts_path.write_text("".join(f"{relative}\n" for relative in conflicts), encoding="utf-8")
 print(f"  agents, commands, skills : {len(wanted)} du dépôt, dont {len(added)} à poser ; {len(stale)} à retirer ; {len(conflicts)} en conflit")
 PY
@@ -327,16 +337,23 @@ fi
 
 echo "  settings.json : base + overlay macOS + dossier perso, fusionnés sur l'existant"
 REGLAGES_CUMUL=""
-[ "$CUMULER" -eq 1 ] && REGLAGES_CUMUL="$CUMUL_DIR"
-run python3 - "$CLAUDE_HOME" "$REPO" "$PERSO" "$REGLAGES_CUMUL" "$CONFLITS" <<'PY'
+LANCER=(run python3)
+# En cumul, la simulation passe aussi par la fusion, sans rien écrire : elle liste les conflits.
+if [ "$CUMULER" -eq 1 ]; then
+  REGLAGES_CUMUL="$CUMUL_DIR"
+  LANCER=(python3)
+fi
+"${LANCER[@]}" - "$CLAUDE_HOME" "$REPO" "$PERSO" "$REGLAGES_CUMUL" "$CONFLITS" "$DRY_RUN" <<'PY'
 import json, os, pathlib, re, sys
 home, repo = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 perso = [pathlib.Path(sys.argv[3]) / name for name in ("settings.json", "settings.macos.json")] if sys.argv[3] else []
 cumul = pathlib.Path(sys.argv[4]) if sys.argv[4] else None
+dry_run = sys.argv[6] == "1"
 target = home / "settings.json"
 merged = {}
 if target.exists():
-    (home / "settings.json.prev").write_text(target.read_text(encoding="utf-8"), encoding="utf-8")
+    if not dry_run:
+        (home / "settings.json.prev").write_text(target.read_text(encoding="utf-8"), encoding="utf-8")
     merged = json.loads(target.read_text(encoding="utf-8"))
 # En cumul, les couches se fusionnent entre elles d'abord, puis complètent l'existant.
 existing = merged
@@ -531,6 +548,10 @@ if hooks is not None:
         foreign = foreign_blocks(event, blocks, memo)
         if foreign:
             add_unique(hooks.setdefault(event, []), foreign)
+            if cumul:
+                # Un hook que l'utilisateur avait déjà reste à lui, même si le dépôt porte le même.
+                theirs = {hook_key(event, block, hook) for block in foreign for hook in block["hooks"]}
+                rendered = [key for key in rendered if (key["event"], key["matcher"], key["command"]) not in theirs]
     merged["hooks"] = hooks
 if permissions is not None:
     merged["permissions"] = permissions
@@ -547,13 +568,16 @@ text = json.dumps(merged, indent=2, ensure_ascii=False)
 reste = re.search(r"\{\{[A-Z_]+\}\}", text)
 if reste:
     sys.exit(f"settings.json : le marqueur {reste.group(0)} survit au rendu, ~/.claude/settings.json n'est pas écrit.")
+if cumul:
+    with open(sys.argv[5], "a", encoding="utf-8") as file:
+        file.writelines(f"settings.json : {name}\n" for name in kept)
+if dry_run:
+    sys.exit()
 target.write_text(text + "\n", encoding="utf-8")
 if hooks is not None:
     HOOKS_MEMO.write_text(json.dumps(rendered, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 if cumul:
     settings_memo.write_text(json.dumps(posed, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    with open(sys.argv[5], "a", encoding="utf-8") as file:
-        file.writelines(f"settings.json : {name}\n" for name in kept)
 PY
 
 hooks_path="$CLAUDE_HOME/git-hooks"

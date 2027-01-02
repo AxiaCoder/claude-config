@@ -183,11 +183,12 @@ if ($Cumul) {
     return [System.IO.Path]::GetRelativePath($Base, $Path).Replace('\', '/')
   }
   function Test-Ours($Item) {
-    <# Tells whether an item under ~/.claude was posed by us: a link we recorded or into this repo, or a copy unchanged since we posed it. #>
-    $known = $memoLiens[(Get-Relative $ClaudeHome $Item.FullName)]
+    <# Tells whether an item under ~/.claude was posed by us: a link we recorded, the very link this pass would pose, or a copy unchanged since we posed it. #>
+    $relative = Get-Relative $ClaudeHome $Item.FullName
+    $known = $memoLiens[$relative]
     if ($Item.LinkType) {
       $to = "$(@($Item.Target)[0])"
-      return ($to -eq $known) -or $to.StartsWith($Repo + [System.IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)
+      return ($to -eq $known) -or ($to -eq [System.IO.Path]::GetFullPath((Join-Path $Repo $relative)))
     }
     if ($Item.PSIsContainer -or -not $known) { return $false }
     return (Get-FileHash -LiteralPath $Item.FullName -Algorithm SHA256).Hash -eq $known
@@ -229,7 +230,10 @@ if ($Cumul) {
   }
   $perimes = @(foreach ($dir in 'agents', 'commands', 'skills') {
     Get-ChildItem (Join-Path $ClaudeHome $dir) -Force -ErrorAction SilentlyContinue |
-      Where-Object { -not $voulus.Contains((Get-Relative $ClaudeHome $_.FullName)) -and (Test-Ours $_) }
+      Where-Object {
+        $relatif = Get-Relative $ClaudeHome $_.FullName
+        $memoLiens.Contains($relatif) -and -not $voulus.Contains($relatif) -and (Test-Ours $_)
+      }
   })
   Step "agents, commands, skills : $($voulus.Count) du depot ; $($perimes.Count) a retirer ; $($Conflits.Count) en conflit"
 
@@ -632,6 +636,15 @@ if ($null -ne $hooks) {
         $hooks[$hookEvent.Name] = New-Object System.Collections.Generic.List[object]
       }
       Add-Unique $hooks[$hookEvent.Name] $foreign
+      if ($Cumul) {
+        # Un hook que l'utilisateur avait deja reste a lui, meme si le depot porte le meme.
+        foreach ($block in $foreign) {
+          foreach ($hook in @($block.hooks)) {
+            $key = Get-HookKey $hookEvent.Name $block $hook
+            [void]$rendered.RemoveAll({ param($entry) "$($entry.event)`n$($entry.matcher)`n$($entry.command)" -ceq $key })
+          }
+        }
+      }
     }
   }
   $merged['hooks'] = $hooks
