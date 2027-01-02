@@ -224,7 +224,7 @@ git_remerge() {
 	v=$(git version | sed -n 's/^git version \([0-9][0-9]*\)\.\([0-9][0-9]*\).*/\1 \2/p')
 	[ "${v% *}" -gt 2 ] || { [ "${v% *}" -eq 2 ] && [ "${v#* }" -ge 36 ]; }
 }
-lisible="--no-color --text --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ "
+lisible="--root --no-color --text --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ "
 octopus="--min-parents=3 --diff-merges=first-parent $lisible"
 if git_remerge; then fusions="--max-parents=2 --diff-merges=remerge $lisible"; else fusions=$lisible; fi
 
@@ -495,6 +495,62 @@ parents "$b" pieuvre-binaire 3
 LIBELLE="binaire dans un merge à 3 parents → passe" pousse "$b" PASSE pieuvre-binaire
 binaire_liste fusion.txt "$(court "$b" pieuvre-binaire)" "binaire du merge à 3 parents listé, avec son commit"
 
+echo "— pre-push, listing et plages, betterleaks bouchonné —"
+branche "$b" texte-attributs
+commit_fichier "$b" .gitattributes '* -diff'
+commit_fichier "$b" texte.txt "rien"
+LIBELLE="texte, .gitattributes « * -diff » → passe" pousse "$b" PASSE texte-attributs
+sans_binaires
+
+branche "$b" texte-attributs-globaux
+commit_fichier "$b" texte.txt "rien"
+git -C "$b" config core.attributesFile "$tmp/attributs-sans-diff"
+LIBELLE="texte, core.attributesFile « * -diff » → passe" pousse "$b" PASSE texte-attributs-globaux
+git -C "$b" config --unset core.attributesFile
+sans_binaires
+
+branche "$b" texte-attributs-locaux
+commit_fichier "$b" texte.txt "rien"
+echo '* -diff' >"$b/.git/info/attributes"
+LIBELLE="texte, .git/info/attributes « * -diff » → passe" pousse "$b" PASSE texte-attributs-locaux
+rm -f "$b/.git/info/attributes"
+
+branche "$b" nom-compose
+commit_fichier "$b" "dossier un/été deux.bin" "milieu@fin"
+LIBELLE="binaire au nom à espaces et accents → passe" pousse "$b" PASSE nom-compose
+binaire_liste "    dossier un/été deux.bin  commit" "$(court "$b" nom-compose)" "nom entier, sans échappement"
+
+branche "$b" ref-propre
+commit_fichier "$b" ref-propre.txt rien
+fusion_qui_ajoute "$b" ref-pieuvre "x FAUX-SECRET" cote-a cote-b
+parents "$b" ref-pieuvre 3
+LIBELLE="2 refs, secret dans le merge à 3 parents de la 2e → bloqué" pousse "$b" BLOQUE ref-propre ref-pieuvre
+appels 3
+argument_appel 3 "--log-opts=$octopus$base_b..$(git -C "$b" rev-parse ref-pieuvre)" "commande : merges à 3 parents de la 2e ref"
+
+git -C "$b" worktree add -q -b lie "$tmp/lie" main
+commit_fichier "$tmp/lie" lie.bin "milieu@fin"
+LIBELLE="worktree lié, binaire → passe" pousse "$tmp/lie" PASSE lie
+binaire_liste lie.bin "$(court "$tmp/lie" lie)" "binaire listé depuis le worktree lié"
+commit_fichier "$tmp/lie" lie.txt "x FAUX-SECRET"
+LIBELLE="worktree lié, secret → bloqué" pousse "$tmp/lie" BLOQUE lie
+stderr_contient "lie.txt:1  (regle-essai)" "  stderr : fichier et règle"
+
+git -C "$b" switch -q --orphan racine
+commit_fichier "$b" racine.txt "x FAUX-SECRET"
+git -C "$b" config log.showRoot false
+LIBELLE="secret dans un commit racine, config git log.showRoot false → bloqué" pousse "$b" BLOQUE racine
+git -C "$b" config --unset log.showRoot
+
+git -C "$b" remote remove origin
+git -C "$b" remote add origin "$b.git"
+git -C "$b" fetch -q origin pieuvre-propre:refs/remotes/origin/pieuvre-propre
+fusion_qui_ajoute "$b" pieuvre-sans-defaut "x FAUX-SECRET" cote-a cote-b
+parents "$b" pieuvre-sans-defaut 3
+verdict "" "$(git -C "$b" for-each-ref refs/remotes/origin/HEAD refs/remotes/origin/main)" "  branche par défaut du remote inconnue"
+LIBELLE="sans branche par défaut connue, secret dans un merge à 3 parents → bloqué" pousse "$b" BLOQUE pieuvre-sans-defaut
+argument_appel 2 "--log-opts=$octopus$(git -C "$b" rev-parse pieuvre-sans-defaut) --not --remotes=origin" "commande : merges à 3 parents, plage --not --remotes=origin"
+
 echo "— essai réel —"
 if [ -x "$reel" ]; then
 	cp "$reel" "$bouchon"
@@ -599,6 +655,10 @@ if [ -x "$reel" ]; then
 	done
 	pousse_chemin "$f" invente-test src/x.test.ts "$ligne_inventee" PASSE "mot de passe inventé, src/x.test.ts, push → passe"
 	pousse_chemin "$f" invente-dossier tests/x.ts "$ligne_inventee" PASSE "mot de passe inventé, tests/x.ts, push → passe"
+
+	git -C "$f" config diff.noprefix true
+	pousse_chemin "$f" invente-sans-prefixe tests/y.ts "$ligne_inventee" PASSE "mot de passe inventé, tests/y.ts, config git diff.noprefix true, push → passe"
+	git -C "$f" config --unset diff.noprefix
 
 	for chemin in src/latest/x.ts src/contest.ts src/testing/x.ts; do
 		essai_chemin "$f" "$chemin" "$ligne_inventee" BLOQUE "mot de passe inventé, $chemin → bloqué" generic-password
