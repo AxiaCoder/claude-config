@@ -345,6 +345,86 @@ if [ -x "$reel" ]; then
 		essai "$r" "$cle" BLOQUE "clé privée PEM générée → bloqué"
 	fi
 
+	# Noms de champ et valeurs assemblés : ce fichier ne contient aucune affectation en clair.
+	champ="pass""word"
+	champ_actuel="current""Password"
+	champ_env="DB_""PASSWORD"
+	invente="old""password1"
+	aleatoire="Zk9v""Lq2pXw"
+
+	# Tente le commit du fichier $2, au contenu $3, dans le dépôt $1 ; $4 attendu · $5 libellé ·
+	# $6 règle attendue sur stderr (facultatif). stderr dans $tmp/err. Le dépôt, qui doit avoir
+	# un commit, revient à son état de départ.
+	essai_chemin() {
+		depart=$(git -C "$1" rev-parse HEAD)
+		mkdir -p "$(dirname "$1/$2")"
+		printf '%s\n' "$3" >"$1/$2"
+		git -C "$1" add -f "$2"
+		if git -C "$1" commit -q -m essai >/dev/null 2>"$tmp/err"; then o=PASSE; else o=BLOQUE; fi
+		git -C "$1" reset -q --hard "$depart"
+		verdict "$4" "$o" "$5"
+		if [ -n "${6:-}" ]; then stderr_contient "$6" "  stderr : règle $6"; fi
+	}
+
+	# Pousse depuis le dépôt $1 une branche neuve $2, partie de main, qui ajoute le fichier $3
+	# au contenu $4 ; $5 attendu · $6 libellé. stderr dans $tmp/err.
+	pousse_chemin() {
+		git -C "$1" switch -q -c "$2" main
+		mkdir -p "$(dirname "$1/$3")"
+		printf '%s\n' "$4" >"$1/$3"
+		git -C "$1" add -f "$3"
+		git -C "$1" commit -q "$SANS_HOOK" -m "$2"
+		LIBELLE=$6 pousse "$1" "$5" "$2"
+		git -C "$1" switch -q main
+	}
+
+	f="$tmp/f"
+	depot_et_remote "$f"
+	ligne_inventee="$champ_actuel: '$invente',"
+
+	for chemin in x.test.ts x.spec.ts src/x.test.ts test/x.ts tests/x.ts a/tests/b/x.ts __tests__/x.ts e2e/x.ts tests/.foo.js src/.foo.test.ts; do
+		essai_chemin "$f" "$chemin" "$ligne_inventee" PASSE "mot de passe inventé, $chemin → passe"
+	done
+	pousse_chemin "$f" invente-test src/x.test.ts "$ligne_inventee" PASSE "mot de passe inventé, src/x.test.ts, push → passe"
+	pousse_chemin "$f" invente-dossier tests/x.ts "$ligne_inventee" PASSE "mot de passe inventé, tests/x.ts, push → passe"
+
+	for chemin in src/latest/x.ts src/contest.ts src/testing/x.ts; do
+		essai_chemin "$f" "$chemin" "$ligne_inventee" BLOQUE "mot de passe inventé, $chemin → bloqué" generic-password
+	done
+	pousse_chemin "$f" invente-source src/x.ts "$ligne_inventee" BLOQUE "mot de passe inventé, src/x.ts, push → bloqué"
+	stderr_contient generic-password "  stderr : règle generic-password"
+
+	phrase="$champ_actuel: 'Le mot de passe actuel est incorrect.',"
+	essai_chemin "$f" src/form.ts "$phrase" PASSE "phrase → passe"
+	essai_chemin "$f" src/form.ts "$champ_actuel: 'Mot de passe incorrect.'," PASSE "phrase de quatre mots → passe"
+	essai_chemin "$f" src/form.ts "$champ_actuel: 'Le mot de passe a été refusé à la création.'," PASSE "phrase accentuée → passe"
+	essai_chemin "$f" src/form.ts "$champ_actuel: 'Échec de la vérification du compte.'," PASSE "phrase, majuscule accentuée en tête → passe"
+	essai_chemin "$f" src/form.ts "$champ_actuel: \"L'ancien mot de passe n'est pas valide.\"," PASSE "phrase entre guillemets doubles, apostrophes internes → passe"
+	pousse_chemin "$f" phrase src/form.ts "$phrase" PASSE "phrase, push → passe"
+
+	essai_chemin "$f" src/form.ts "$champ: 'correct horse battery staple'," BLOQUE "quatre mots sans majuscule ni point → bloqué" generic-password
+	essai_chemin "$f" src/form.ts "$champ: '$aleatoire'," BLOQUE "valeur aléatoire hors tests → bloqué" generic-password
+	essai_chemin "$f" src/form.ts "$champ_actuel: 'Valeur actuelle incorrecte.'," BLOQUE "trois mots, majuscule et point → bloqué" generic-password
+	essai_chemin "$f" src/form.ts "$champ_actuel: 'Le mot de passe actuel est incorrect'," BLOQUE "phrase sans point final → bloqué" generic-password
+	essai_chemin "$f" src/form.ts "$champ_actuel: 'le mot de passe actuel est incorrect.'," BLOQUE "phrase sans majuscule → bloqué" generic-password
+
+	jeton_neuf
+	essai_chemin "$f" tests/x.test.ts "token = \"$jeton\"" BLOQUE "jeton GitHub, tests/x.test.ts → bloqué" github-pat
+	essai_chemin "$f" src/form.ts "$champ_actuel: 'Le jeton $jeton est refusé.'," BLOQUE "jeton GitHub dans une phrase → bloqué" github-pat
+
+	for chemin in tests/.env tests/.env.test e2e/.env.local .env.test.local; do
+		essai_chemin "$f" "$chemin" "$champ_env=$aleatoire" BLOQUE "mot de passe, $chemin → bloqué" generic-password
+	done
+	for chemin in .env.test.ts tests/.env.test.ts tests/.environment; do
+		essai_chemin "$f" "$chemin" "$champ: '$aleatoire'," BLOQUE "mot de passe, $chemin → bloqué" generic-password
+	done
+
+	for config in .gitleaks.toml .betterleaks.toml; do
+		cp "$tmp/tout-permis.toml" "$f/$config"
+		essai_chemin "$f" src/form.ts "$champ: '$aleatoire'," BLOQUE "valeur aléatoire, $config local tout permis → bloqué" generic-password
+		rm -f "$f/$config"
+	done
+
 	q="$tmp/q"
 	depot_et_remote "$q"
 	git -C "$q" switch -q -c rebase-conflit
