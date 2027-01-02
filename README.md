@@ -312,6 +312,11 @@ part au `pre-push`, vers tout remote. Il refuse si un secret s'y trouve, en list
 
 - **Aucun appel réseau** : la validation des secrets auprès des API est coupée
   (`--validation=false`).
+- **Deux exceptions, pour la seule règle `generic-password`** (`git-hooks/_garde-secrets.toml`) :
+  un mot de passe dans un fichier de test (`*.test.*`, `*.spec.*`, ou sous `test/`, `tests/`,
+  `__tests__/`, `e2e/`), sauf un `.env*` ; une valeur en forme de phrase (majuscule au début, au
+  moins quatre mots, point final), dans tout fichier. Un vrai mot de passe placé là n'est donc pas
+  signalé. Un jeton ou une clé d'API reste refusé partout. Le scan des PR suit les mêmes exceptions.
 - **Un faux positif s'exempte** par un commentaire `gitleaks:allow` sur la ligne. Ce
   commentaire est réservé à l'utilisateur : `guardrail.py` et `garde-push.py` refusent qu'un
   agent l'écrive.
