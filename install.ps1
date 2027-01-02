@@ -275,9 +275,9 @@ if ($Remplace -and (Test-Path $LiensMemo)) {
   if (-not $WhatIfOnly) {
     foreach ($entree in (Get-Content $LiensMemo -Raw | ConvertFrom-Json).PSObject.Properties) {
       $chemin = Join-Path $ClaudeHome $entree.Name
-      # Derriere un dossier parent qui est un lien, le fichier est celui de la cible, peut-etre du depot.
+      # Derriere un dossier parent deja lie au depot, le fichier serait celui du depot.
       $parent = Get-Item -LiteralPath (Split-Path $chemin) -Force -ErrorAction SilentlyContinue
-      if (-not $parent -or $parent.LinkType) { continue }
+      if (-not $parent -or @($parent.Target) -contains (Join-Path $Repo (Split-Path $entree.Name))) { continue }
       $item = Get-Item -LiteralPath $chemin -Force -ErrorAction SilentlyContinue
       if (-not $item) { continue }
       if ($item.LinkType) {

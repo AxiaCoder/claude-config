@@ -596,8 +596,8 @@ Rien d'autre n'a été touché — ni `~/.claude`, ni la config git globale.
    Si une installation cumulée a précédé, tout se reprend dans la sauvegarde faite au passage à
    `--remplacer`, pas dans la plus ancienne : elle porte vos fichiers avec vos dernières
    modifications. Y retirer ce que le cumul avait ajouté : la ligne d'import dans `CLAUDE.md` ; dans
-   `settings.json`, les hooks sous `claude-config.cumul` et les réglages listés dans
-   `~/.claude/claude-config.cumul/reglages.json`. Supprimer ensuite `~/.claude/claude-config.cumul`,
+   `settings.json`, les hooks sous `claude-config.cumul`, ceux de votre dossier perso et les réglages
+   listés dans `~/.claude/claude-config.cumul/reglages.json`. Supprimer ensuite `~/.claude/claude-config.cumul`,
    après avoir retiré son lien `hooks`.
    ⚠️ Ne pas garder le `settings.json` rendu : ses hooks pointeraient vers `~/.claude/hooks/`,
    qui n'existe plus, et échoueraient à chaque appel d'outil. `settings.json.prev` n'aide pas —
