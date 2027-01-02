@@ -8,6 +8,7 @@
 !/.gitattributes
 !/.github/
 !/.claude-plugin/
+!/.claude/
 !/release-please-config.json
 !/.release-please-manifest.json
 !/CHANGELOG.md
@@ -24,6 +25,7 @@
 !/mods/
 !/git-hooks/
 !/scripts/
+!/evals/
 !/exemple-perso/
 !/settings.base.json
 !/settings.windows.json
@@ -48,9 +50,17 @@
 !/skills/traiter-une-review/
 !/skills/verifier-avant-d-annoncer/
 
+# Du dossier du projet, seules les surcharges de commandes entrent : réglages locaux et
+# worktrees y atterrissent aussi.
+/.claude/*
+!/.claude/surcharges/
+
 # Les déclarations de types que Claude Code écrit à côté d'un mod quand il le charge.
 /mods/*/.claude-plugin/types/
 /mods/*/tsconfig.json
+
+# Les sorties de `claude plugin eval`.
+/evals/results/
 
 # Bytecode Python des hooks et des scripts
 __pycache__/

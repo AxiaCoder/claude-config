@@ -40,6 +40,9 @@ IGNORES = {".git", "synced", "briefs", "corpus", "archive", "node_modules"}
 # Chemins qui designent un fichier du projet ou la commande s'execute, jamais d'un depot balaye.
 PROPRES_AU_PROJET = (".claude/surcharges/",)
 
+# Dossiers, a la racine d'un depot balaye, dont les textes s'executent dans un autre projet.
+EXECUTES_AILLEURS = {"agents", "commands", "skills"}
+
 # Ce qui ressemble a un renvoi de commande sans en etre un : des mots courants, et des
 # commandes citees pour dire qu'on ne les emploie pas — celles du harnais ou d'un autre outil.
 FAUX_AMIS = {
@@ -66,14 +69,17 @@ def renvoi_verifiable(
     Un chemin absolu, une URL, un artefact d'execution, un renvoi vers un autre depot et un
     fichier propre au projet de l'utilisateur sont hors de portee : le premier segment d'un
     chemin verifiable est un dossier connu. Un fichier propre au projet redevient verifiable
-    quand `balayee`, la racine du fichier qui le cite, versionne elle-meme ce dossier.
+    quand `balayee`, la racine du fichier qui le cite, versionne elle-meme ce dossier, sauf
+    si `depuis`, le dossier du fichier qui le cite, est sous `agents/`, `commands/` ou
+    `skills/` a cette racine.
     """
     if cible.startswith(("http", "~", "/", "./")) or "*" in cible:
         return False
-    if cible.startswith(PROPRES_AU_PROJET) and not any(
-        (balayee / prefixe).is_dir() for prefixe in PROPRES_AU_PROJET
-    ):
-        return False
+    if cible.startswith(PROPRES_AU_PROJET):
+        execute_ailleurs = not EXECUTES_AILLEURS.isdisjoint(depuis.relative_to(balayee).parts[:1])
+        versionne = any((balayee / prefixe).is_dir() for prefixe in PROPRES_AU_PROJET)
+        if execute_ailleurs or not versionne:
+            return False
     if (depuis / cible).exists() or any((r / cible).exists() for r in racines):
         return False
     return any((r / cible.split("/")[0]).is_dir() for r in racines)
