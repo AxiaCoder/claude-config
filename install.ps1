@@ -20,6 +20,16 @@
   sauvegardes, et git-hooks devient le dossier de hooks git global
   (core.hooksPath), sauf si un autre dossier y est deja declare. Exclut -Dossier.
 
+.PARAMETER Cumuler
+  Installe dans ~/.claude a cote de ce qui s'y trouve, sans rien en retirer. Les
+  agents et commandes du depot y sont copies, les skills montes par jonction ; a
+  nom egal, celui de l'utilisateur est garde et le conflit est liste a la fin.
+  Une copie modifiee a la main est gardee. Ce qui n'est qu'a nous vit dans
+  ~/.claude/claude-config.cumul. CLAUDE.md recoit une ligne d'import,
+  settings.json ce qui lui manque ; la config git globale n'est pas touchee.
+  Memorise : les passes suivantes y restent sans l'option. Exclut -Dossier et
+  -Remplacer.
+
 .PARAMETER Perso
   Dossier perso, optionnel : ses settings.json et settings.windows.json
   s'ajoutent par-dessus ceux du depot, et son CLAUDE.md prend la place de
@@ -49,6 +59,7 @@
 param(
   [string] $Dossier = '',
   [switch] $Remplacer,
+  [switch] $Cumuler,
   [string] $Perso = '',
   [switch] $SansExternes,
   [switch] $AvecExternes,
@@ -66,10 +77,24 @@ function Step([string]$text) { Write-Host "  $text" }
 if ($Dossier -and $Remplacer) {
   throw "-Dossier et -Remplacer s'excluent : -Remplacer installe dans $ClaudeDefaut, -Dossier ailleurs."
 }
+if ($Cumuler -and ($Dossier -or $Remplacer)) {
+  throw "-Cumuler s'emploie sans -Dossier ni -Remplacer : il installe dans $ClaudeDefaut, a cote de ce qui s'y trouve."
+}
 
 $agentsDefaut = Get-Item (Join-Path $ClaudeDefaut 'agents') -Force -ErrorAction SilentlyContinue
 $DejaDansDefaut = [bool]($agentsDefaut -and $agentsDefaut.LinkType -eq 'Junction' -and ($agentsDefaut.Target -contains (Join-Path $Repo 'agents')))
-if ($Remplacer) { $ClaudeHome = $ClaudeDefaut }
+$CumulDir = Join-Path $ClaudeDefaut 'claude-config.cumul'
+$LiensMemo = Join-Path $CumulDir 'liens.json'
+$Cumul = [bool]$Cumuler
+if ($Cumul) {
+  foreach ($dir in 'agents', 'commands', 'skills') {
+    $item = Get-Item (Join-Path $ClaudeDefaut $dir) -Force -ErrorAction SilentlyContinue
+    if ($item -and $item.LinkType -and (@($item.Target) -contains (Join-Path $Repo $dir))) {
+      throw "$($item.FullName) est deja un lien vers ce depot (installation -Remplacer) : la desinstaller d'abord (README.md, Maintenance), puis relancer avec -Cumuler."
+    }
+  }
+}
+if ($Remplacer -or $Cumul) { $ClaudeHome = $ClaudeDefaut }
 elseif ($Dossier) {
   if ($Dossier -match '^~([\\/]|$)') { $Dossier = $HOME + $Dossier.Substring(1) }
   $ClaudeHome =[System.IO.Path]::GetFullPath($Dossier, (Get-Location).ProviderPath).TrimEnd('\', '/')
@@ -78,9 +103,18 @@ elseif ($DejaDansDefaut) {
   $ClaudeHome = $ClaudeDefaut
   Write-Host "Installation existante dans $ClaudeDefaut, conservee (-Dossier pour en changer)."
 }
+elseif (Test-Path $LiensMemo) {
+  $Cumul = $true
+  $ClaudeHome = $ClaudeDefaut
+  Write-Host "Installation cumulee existante dans $ClaudeDefaut, conservee (-Dossier ou -Remplacer pour en changer)."
+}
 else { $ClaudeHome = Join-Path $HOME '.claude-config' }
 
-$Remplace = $ClaudeHome -eq $ClaudeDefaut
+$Remplace = ($ClaudeHome -eq $ClaudeDefaut) -and -not $Cumul
+# Dossier ou vont CLAUDE.md et CAVEMAN.md rendus.
+$RenduDir = if ($Cumul) { $CumulDir } else { $ClaudeHome }
+# Ce que l'utilisateur garde a la place de ce que porte le depot.
+$Conflits = New-Object System.Collections.Generic.List[string]
 $BackupDir = Join-Path $ClaudeHome "config-backup-$Stamp"
 
 if ($Remplace -and -not (Test-Path $ClaudeHome)) { throw "'$ClaudeHome' n'existe pas." }
@@ -113,7 +147,8 @@ if ($Perso) {
 
 Write-Host "claude-config -> $ClaudeHome"
 if ($WhatIfOnly) { Write-Host "(simulation, rien ne sera ecrit)" }
-if (-not $Remplace) { Step "installation isolee : rien n'est ecrit dans $ClaudeDefaut" }
+if ($Cumul) { Step "installation cumulee : ce qui est deja dans $ClaudeDefaut est garde" }
+elseif (-not $Remplace) { Step "installation isolee : rien n'est ecrit dans $ClaudeDefaut" }
 if (-not (Test-Path $ClaudeHome -PathType Container)) {
   Step "$(Split-Path $ClaudeHome -Leaf) : absent, creation de $ClaudeHome"
   if (-not $WhatIfOnly) { New-Item -ItemType Directory -Force -Path $ClaudeHome | Out-Null }
@@ -122,10 +157,12 @@ if (-not (Test-Path $ClaudeHome -PathType Container)) {
 # --- Dossiers : sauvegarde puis jonction ---------------------------------
 $agents = Get-Item (Join-Path $ClaudeHome 'agents') -Force -ErrorAction SilentlyContinue
 $Premiere = -not ($agents -and $agents.LinkType -eq 'Junction' -and ($agents.Target -contains (Join-Path $Repo 'agents')))
+if ($Cumul) { $Premiere = -not (Test-Path $LiensMemo) }
 # A la premiere passe, les fichiers que l'installation va reecrire sont ceux de
 # l'utilisateur : ils partent dans la sauvegarde avant d'etre remplaces.
 if ($Premiere) {
   foreach ($fichier in 'CLAUDE.md', 'CAVEMAN.md', 'settings.json') {
+    if ($Cumul -and $fichier -eq 'CAVEMAN.md') { continue }
     $existant = Join-Path $ClaudeHome $fichier
     if (Test-Path $existant) {
       Step "$fichier : existant, sauvegarde dans $(Split-Path $BackupDir -Leaf)"
@@ -136,8 +173,100 @@ if ($Premiere) {
     }
   }
 }
+if ($Cumul) {
+  $memoLiens = [ordered]@{}
+  if (Test-Path $LiensMemo) {
+    (Get-Content $LiensMemo -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $memoLiens[$_.Name] = $_.Value }
+  }
+  function Get-Relative([string] $Base, [string] $Path) {
+    <# Returns $Path relative to $Base, with '/' separators. #>
+    return [System.IO.Path]::GetRelativePath($Base, $Path).Replace('\', '/')
+  }
+  function Test-Ours($Item) {
+    <# Tells whether an item under ~/.claude was posed by us: a link we recorded or into this repo, or a copy unchanged since we posed it. #>
+    $known = $memoLiens[(Get-Relative $ClaudeHome $Item.FullName)]
+    if ($Item.LinkType) {
+      $to = "$(@($Item.Target)[0])"
+      return ($to -eq $known) -or $to.StartsWith($Repo + [System.IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)
+    }
+    if ($Item.PSIsContainer -or -not $known) { return $false }
+    return (Get-FileHash -LiteralPath $Item.FullName -Algorithm SHA256).Hash -eq $known
+  }
+  function Get-AgentName($File) {
+    <# Returns the name of an agent file's frontmatter, or its base name when it has none. #>
+    $text = "$(Get-Content -LiteralPath $File.FullName -Raw)"
+    $front = [regex]::Match($text, '\A\uFEFF?---\r?\n(.*?)\r?\n---', 'Singleline')
+    $name = [regex]::Match($front.Groups[1].Value, '(?m)^name:[ \t]*["'']?([^"''\r\n#]+)')
+    if ($name.Success) { return $name.Groups[1].Value.Trim() }
+    return $File.BaseName
+  }
+  function Get-Children([string] $Dir, [switch] $Recurse) {
+    <# Returns the .md files of $Dir, or nothing when it does not exist. #>
+    if (-not (Test-Path $Dir)) { return }
+    Get-ChildItem $Dir -Filter '*.md' -File -Force -Recurse:$Recurse
+  }
+  function Get-Skills([string] $Dir) {
+    <# Returns the folders of $Dir that hold a SKILL.md, sorted by name. #>
+    if (-not (Test-Path $Dir)) { return }
+    Get-ChildItem $Dir -Directory -Force | Where-Object { Test-Path (Join-Path $_.FullName 'SKILL.md') } | Sort-Object Name
+  }
+
+  $nomsAgents = @(Get-Children (Join-Path $ClaudeHome 'agents') -Recurse | Where-Object { -not (Test-Ours $_) } | ForEach-Object { Get-AgentName $_ })
+  # Commandes et skills partagent un seul espace de noms.
+  $nomsSlash = @(Get-Children (Join-Path $ClaudeHome 'commands') | Where-Object { -not (Test-Ours $_) } | ForEach-Object { $_.BaseName })
+  $nomsSlash += @(Get-Skills (Join-Path $ClaudeHome 'skills') | Where-Object { -not (Test-Ours $_) } | ForEach-Object { $_.Name })
+
+  $sources = @(Get-Children (Join-Path $Repo 'agents') | Sort-Object Name | ForEach-Object { @{ Item = $_; Pris = $nomsAgents -contains (Get-AgentName $_) } })
+  $sources += @(Get-Children (Join-Path $Repo 'commands') | Sort-Object Name | ForEach-Object { @{ Item = $_; Pris = $nomsSlash -contains $_.BaseName } })
+  $sources += @(Get-Skills (Join-Path $Repo 'skills') | ForEach-Object { @{ Item = $_; Pris = $nomsSlash -contains $_.Name } })
+
+  $voulus = [ordered]@{}
+  foreach ($source in $sources) {
+    $relatif = Get-Relative $Repo $source.Item.FullName
+    $existant = Get-Item -LiteralPath (Join-Path $ClaudeHome $relatif) -Force -ErrorAction SilentlyContinue
+    if ($source.Pris -or ($existant -and -not (Test-Ours $existant))) { $Conflits.Add($relatif) }
+    else { $voulus[$relatif] = $source.Item }
+  }
+  $perimes = @(foreach ($dir in 'agents', 'commands', 'skills') {
+    Get-ChildItem (Join-Path $ClaudeHome $dir) -Force -ErrorAction SilentlyContinue |
+      Where-Object { -not $voulus.Contains((Get-Relative $ClaudeHome $_.FullName)) -and (Test-Ours $_) }
+  })
+  Step "agents, commands, skills : $($voulus.Count) du depot ; $($perimes.Count) a retirer ; $($Conflits.Count) en conflit"
+
+  if (-not $WhatIfOnly) {
+    New-Item -ItemType Directory -Force -Path $CumulDir | Out-Null
+    foreach ($item in $perimes) {
+      # Le seul point de reparse : un Remove-Item recursif suivrait la jonction.
+      if ($item.PSIsContainer) { [System.IO.Directory]::Delete($item.FullName) }
+      else { [System.IO.File]::Delete($item.FullName) }
+    }
+    foreach ($cle in @($memoLiens.Keys)) { if (-not $voulus.Contains($cle)) { $memoLiens.Remove($cle) } }
+    foreach ($relatif in $voulus.Keys) {
+      $source = $voulus[$relatif]
+      $target = Join-Path $ClaudeHome $relatif
+      New-Item -ItemType Directory -Force -Path (Split-Path $target) | Out-Null
+      $existant = Get-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue
+      if ($source.PSIsContainer) {
+        if (-not ($existant -and @($existant.Target) -contains $source.FullName)) {
+          if ($existant) { [System.IO.Directory]::Delete($target) }
+          New-Item -ItemType Junction -Path $target -Target $source.FullName | Out-Null
+        }
+        $memoLiens[$relatif] = $source.FullName
+      }
+      else {
+        if ($existant) { [System.IO.File]::Delete($target) }
+        Copy-Item -LiteralPath $source.FullName $target
+        $memoLiens[$relatif] = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash
+      }
+      # A chaque element : une passe interrompue doit reconnaitre ce qu'elle a deja pose.
+      Set-Content $LiensMemo ($memoLiens | ConvertTo-Json) -Encoding utf8
+    }
+    if ($voulus.Count -eq 0) { Set-Content $LiensMemo '{}' -Encoding utf8 }
+  }
+  $LinkedDirs = @('hooks')
+}
 foreach ($dir in $LinkedDirs) {
-  $target = Join-Path $ClaudeHome $dir
+  $target = Join-Path $RenduDir $dir
   $source = Join-Path $Repo $dir
   $item   = Get-Item $target -Force -ErrorAction SilentlyContinue
 
@@ -193,7 +322,7 @@ else {
   )
 }
 if ($claudeMd.Contains('{{PERSO')) {
-  throw "CLAUDE.md : un marqueur {{PERSO...}} survit au rendu, ~/.claude/CLAUDE.md n'est pas ecrit."
+  throw "CLAUDE.md : un marqueur {{PERSO...}} survit au rendu, $(Join-Path $RenduDir 'CLAUDE.md') n'est pas ecrit."
 }
 if ($useComplet) {
   Step "CLAUDE.md : remplace par le CLAUDE.complet.md du dossier perso"
@@ -203,10 +332,27 @@ if ($useComplet) {
 }
 else { Step "CLAUDE.md : rendu, avec le CLAUDE.md du dossier perso s'il en a un" }
 if (-not $WhatIfOnly) {
-  Set-Content (Join-Path $ClaudeHome 'CLAUDE.md') $claudeMd -NoNewline -Encoding utf8
-  Copy-Item (Join-Path $Repo 'CAVEMAN.md') (Join-Path $ClaudeHome 'CAVEMAN.md') -Force
+  Set-Content (Join-Path $RenduDir 'CLAUDE.md') $claudeMd -NoNewline -Encoding utf8
+  Copy-Item (Join-Path $Repo 'CAVEMAN.md') (Join-Path $RenduDir 'CAVEMAN.md') -Force
 }
 Step "CAVEMAN.md : copie"
+if ($Cumul) {
+  Step "CLAUDE.md : le votre est garde, avec une ligne d'import des regles du depot"
+  $import = '@~/.claude/claude-config.cumul/CLAUDE.md'
+  $votreMd = Join-Path $ClaudeHome 'CLAUDE.md'
+  # Lu octet par octet (Latin-1) et complete en fin de fichier : ses octets restent les siens.
+  $contenu = if (Test-Path $votreMd) { [System.IO.File]::ReadAllText($votreMd, [System.Text.Encoding]::Latin1) } else { '' }
+  $lignes = @($contenu -split '\r?\n' | ForEach-Object { $_.Trim() })
+  if (-not $WhatIfOnly -and $lignes -cnotcontains $import) {
+    $eol = if ($contenu.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $ecart = if (-not $contenu) { '' } elseif ($contenu.EndsWith("`n")) { $eol } else { $eol * 2 }
+    $flux = [System.IO.File]::Open($votreMd, [System.IO.FileMode]::Append)
+    try {
+      $octets = [System.Text.Encoding]::ASCII.GetBytes($ecart + $import + $eol)
+      $flux.Write($octets, 0, $octets.Length)
+    } finally { $flux.Dispose() }
+  }
+}
 
 # --- settings.json --------------------------------------------------------
 # On repart des reglages en place pour ne pas perdre les cles ecrites par le
@@ -222,6 +368,9 @@ if (Test-Path $settingsPath) {
   (Get-Content $settingsPath -Raw | ConvertFrom-Json).PSObject.Properties |
     ForEach-Object { $merged[$_.Name] = $_.Value }
 }
+# En cumul, les couches se fusionnent entre elles d'abord, puis completent l'existant.
+$existing = $merged
+if ($Cumul) { $merged = [ordered]@{} }
 if ($Perso) {
   Step "dossier perso : $Perso"
   if (-not $WhatIfOnly) { Set-Content $PersoMemo $Perso -Encoding utf8 }
@@ -273,7 +422,12 @@ function Get-ModDirs {
 $Mods = (Get-ModDirs) -join [IO.Path]::PathSeparator
 function Expand-Markers($Text) {
   <# Replaces the {{CLAUDE_HOME}}, {{PYTHON}}, {{MODS}} and {{REPO}} markers in a layer's raw JSON text, backslashes escaped.
-     {{MODS}} becomes the mod folders joined by the platform's path-list separator, '' when there is none. #>
+     {{MODS}} becomes the mod folders joined by the platform's path-list separator, '' when there is none.
+     In cumulative mode, {{CLAUDE_HOME}}\hooks names our own hooks junction, not the user's hooks folder. #>
+  if ($Cumul) {
+    $Text = $Text.Replace('{{CLAUDE_HOME}}\\hooks', '{{CLAUDE_HOME}}\\claude-config.cumul\\hooks')
+    $Text = $Text.Replace('{{CLAUDE_HOME}}/hooks', '{{CLAUDE_HOME}}/claude-config.cumul/hooks')
+  }
   $Text = $Text.Replace('{{CLAUDE_HOME}}', $ClaudeHome.Replace('\', '\\'))
   $Text = $Text.Replace('{{PYTHON}}', $Python.Replace('\', '\\'))
   $Text = $Text.Replace('{{MODS}}', $Mods.Replace('\', '\\'))
@@ -308,7 +462,7 @@ function Test-UnderHooksDir($Hook) {
   $command = [string]$Hook.command
   $command = $command.Replace('{{CLAUDE_HOME}}', $ClaudeHome).Replace('{{PYTHON}}', $Python).Replace('{{REPO}}', $Repo)
   $sep = [IO.Path]::DirectorySeparatorChar
-  $hooksDirs = foreach ($base in $ClaudeHome, $Repo) {
+  $hooksDirs = foreach ($base in $RenduDir, $Repo) {
     [IO.Path]::GetFullPath((Join-Path $base 'hooks').Replace('\', '/')).TrimEnd($sep) + $sep
   }
   $comparison = if ($sep -eq '\') { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
@@ -339,10 +493,71 @@ function Get-ForeignBlocks($HookEvent, $Blocks, $Memo) {
   return , $kept
 }
 
+function ConvertTo-Ordered($Value) {
+  <# Returns a shallow ordered dictionary of an object's properties or a dictionary's entries; empty for $null. #>
+  $copy = [ordered]@{}
+  if ($Value -is [System.Collections.IDictionary]) { foreach ($key in $Value.Keys) { $copy[$key] = $Value[$key] } }
+  elseif ($null -ne $Value) { foreach ($property in $Value.PSObject.Properties) { $copy[$property.Name] = $property.Value } }
+  return $copy
+}
+function Test-SameValue($Left, $Right) {
+  <# Tells whether two JSON values are equal, property order aside. #>
+  return (ConvertTo-Json -InputObject (ConvertTo-Canonical $Left) -Depth 20 -Compress) -ceq
+    (ConvertTo-Json -InputObject (ConvertTo-Canonical $Right) -Depth 20 -Compress)
+}
+function Complete-Settings($User, $Ours, $Previous, [string] $Prefix = '') {
+  <# Adds to $User, in place, the keys of $Ours it does not hold; returns Posed (values posed) and Kept (dotted names the user keeps).
+     $Previous holds the values posed by the last pass: one still unchanged in $User is ours, so it is refreshed, or removed
+     when $Ours no longer has it. Permission lists get our missing items and lose none of the user's.
+     env and permissions are completed key by key. The three arguments are ordered dictionaries. #>
+  $posed = [ordered]@{}
+  $kept = New-Object System.Collections.Generic.List[string]
+  $sections = if ($Prefix) { @() } else { @('env', 'permissions') }
+  $isList = { param($v) $v -is [System.Collections.IList] }
+  foreach ($key in @($Previous.Keys)) {
+    if ($sections -contains $key -or -not $User.Contains($key)) { continue }
+    $old = $Previous[$key]
+    if ($Prefix -eq 'permissions.' -and (& $isList $old) -and (& $isList $User[$key])) {
+      $rest = New-Object System.Collections.Generic.List[object]
+      foreach ($item in $User[$key]) {
+        $wasOurs = $false
+        foreach ($oldItem in $old) { if (Test-SameValue $item $oldItem) { $wasOurs = $true; break } }
+        if (-not $wasOurs) { $rest.Add($item) }
+      }
+      if ($old.Count -gt 0 -and $rest.Count -eq 0) { $User.Remove($key) } else { $User[$key] = $rest }
+    }
+    elseif (Test-SameValue $User[$key] $old) { $User.Remove($key) }
+  }
+  foreach ($key in $sections) {
+    if (-not $Ours.Contains($key) -and -not $Previous.Contains($key)) { continue }
+    if ($User.Contains($key) -and $User[$key] -isnot [System.Management.Automation.PSCustomObject]) { $kept.Add($key); continue }
+    $section = ConvertTo-Ordered $User[$key]
+    $result = Complete-Settings $section (ConvertTo-Ordered $Ours[$key]) (ConvertTo-Ordered $Previous[$key]) "$key."
+    $posed[$key] = $result.Posed
+    foreach ($name in $result.Kept) { $kept.Add($name) }
+    if ($section.Count -eq 0) { $User.Remove($key) } else { $User[$key] = $section }
+  }
+  foreach ($key in @($Ours.Keys)) {
+    if ($sections -contains $key) { continue }
+    $value = $Ours[$key]
+    if ($Prefix -eq 'permissions.' -and (& $isList $value) -and (-not $User.Contains($key) -or (& $isList $User[$key]))) {
+      $list = New-Object System.Collections.Generic.List[object]
+      if ($User.Contains($key)) { foreach ($item in $User[$key]) { $list.Add($item) } }
+      $before = $list.Count
+      Add-Unique $list $value
+      $posed[$key] = $list.GetRange($before, $list.Count - $before)
+      $User[$key] = $list
+    }
+    elseif (-not $User.Contains($key)) { $User[$key] = $value; $posed[$key] = $value }
+    elseif (-not (Test-SameValue $User[$key] $value)) { $kept.Add($Prefix + $key) }
+  }
+  return [PSCustomObject]@{ Posed = $posed; Kept = $kept }
+}
+
 # hooks et permissions se rebatissent a partir des couches : $null tant
 # qu'aucune couche ne les definit, et l'existant est alors conserve. Des hooks
 # existants, seuls ceux d'autres outils sont repris, apres ceux des couches.
-$existingHooks = $merged['hooks']
+$existingHooks = $existing['hooks']
 $hooks = $null
 $permissions = $null
 foreach ($layer in $layers) {
@@ -392,7 +607,7 @@ if ($merged['env'] -is [System.Management.Automation.PSCustomObject] -and
 # Variables que le depot ne pose plus : la fusion cle par cle les garderait a vie.
 # Liste identique dans install.sh.
 $retiredEnv = @('CLAUDE_CODE_DISABLE_TERMINAL_TITLE')
-if ($merged['env'] -is [System.Management.Automation.PSCustomObject]) {
+if (-not $Cumul -and $merged['env'] -is [System.Management.Automation.PSCustomObject]) {
   foreach ($name in $retiredEnv) {
     if ($merged['env'].PSObject.Properties[$name]) { $merged['env'].PSObject.Properties.Remove($name) }
   }
@@ -422,6 +637,20 @@ if ($null -ne $hooks) {
   $merged['hooks'] = $hooks
 }
 if ($null -ne $permissions) { $merged['permissions'] = $permissions }
+if ($Cumul) {
+  $ReglagesMemo = Join-Path $CumulDir 'reglages.json'
+  $previous = ConvertTo-Ordered $(if (Test-Path $ReglagesMemo) { Get-Content $ReglagesMemo -Raw | ConvertFrom-Json })
+  $order = @($existing.Keys)
+  $merged.Remove('hooks')
+  $result = Complete-Settings $existing $merged $previous
+  foreach ($name in $result.Kept) { $Conflits.Add("settings.json : $name") }
+  if ($null -ne $hooks) { $existing['hooks'] = $hooks }
+  $merged = [ordered]@{}
+  foreach ($key in @($order) + @($existing.Keys)) {
+    if ($existing.Contains($key) -and -not $merged.Contains($key)) { $merged[$key] = $existing[$key] }
+  }
+  $posedJson = ConvertTo-Json -InputObject $result.Posed -Depth 20
+}
 $json = $merged | ConvertTo-Json -Depth 20
 if ($json -cmatch '\{\{[A-Z_]+\}\}') {
   throw "settings.json : le marqueur $($Matches[0]) survit au rendu, ~/.claude/settings.json n'est pas ecrit."
@@ -431,6 +660,7 @@ if (-not $WhatIfOnly) { Set-Content $settingsPath $json -Encoding utf8 }
 if (-not $WhatIfOnly -and $null -ne $hooks) {
   Set-Content $HooksMemo (ConvertTo-Json -InputObject $rendered.ToArray() -Depth 5) -Encoding utf8
 }
+if (-not $WhatIfOnly -and $Cumul) { Set-Content $ReglagesMemo $posedJson -Encoding utf8 }
 
 # --- Hooks git globaux -----------------------------------------------------
 $hooksPath = (Join-Path $ClaudeHome 'git-hooks').Replace('\', '/')
@@ -545,11 +775,22 @@ else {
 
 Write-Host ""
 Write-Host "Termine. Verifier les liens :"
-Write-Host "  Get-ChildItem '$ClaudeHome' -Force | Where-Object LinkType | Select-Object Name, LinkType, Target"
+$aVerifier = if ($Cumul) { "'$CumulDir', '$(Join-Path $ClaudeHome 'skills')'" } else { "'$ClaudeHome'" }
+Write-Host "  Get-ChildItem $aVerifier -Force | Where-Object LinkType | Select-Object Name, LinkType, Target"
 if ($Remplace) { Write-Host "  git config --global --get core.hooksPath" }
+elseif ($Cumul) {
+  if ($Conflits.Count -gt 0) {
+    Write-Host "Conflits : deja chez vous, gardes tels quels ; la version du depot n'est pas installee :"
+    foreach ($conflit in $Conflits) { Write-Host "  - $conflit" }
+  }
+}
 else {
   Write-Host "Lancer Claude Code sur cette configuration :"
   Write-Host "  `$env:CLAUDE_CONFIG_DIR='$ClaudeHome'; claude"
+}
+# Passe de cumuler a remplacer : la memoire du cumul ne vaut plus.
+if ($Remplace -and -not $WhatIfOnly) {
+  Remove-Item $LiensMemo, (Join-Path $CumulDir 'reglages.json') -Force -ErrorAction SilentlyContinue
 }
 if (Test-Path $BackupDir) { Write-Host "Sauvegarde : $BackupDir" }
 if ($GardeSecretsInactif) {

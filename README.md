@@ -54,7 +54,13 @@ PowerShell 7 (`pwsh`) et Git for Windows, dont le `sh` fait tourner les hooks gi
    cd ~/dev/claude-config
    ```
 
-2. **Installer**, depuis le dossier du dépôt.
+2. **Installer**, depuis le dossier du dépôt. Trois modes :
+
+   | Mode | Où | Ce qui est à vous | Hooks git globaux |
+   |---|---|---|---|
+   | isolé, par défaut | `~/.claude-config`, ou `--dossier` | `~/.claude` n'est pas touché | non posés |
+   | cumulé, `--cumuler` (`-Cumuler`) | `~/.claude` | tout est gardé ; `CLAUDE.md` reçoit une ligne d'import, `settings.json` ce qui lui manque | non posés |
+   | remplacer, `--remplacer` (`-Remplacer`) | `~/.claude` | sauvegardé, puis remplacé par la config du dépôt | posés, sauf si un autre dossier est déjà déclaré |
 
    **Par défaut, votre `~/.claude` n'est pas touché.** L'installation se fait à côté, dans
    `~/.claude-config` — ou dans le dossier donné par `--dossier` (`-Dossier`) —, et ne modifie
@@ -72,9 +78,27 @@ PowerShell 7 (`pwsh`) et Git for Windows, dont le `sh` fait tourner les hooks gi
    C'est un dossier de config neuf : Claude Code y demande une connexion au premier lancement.
    Le garde `pre-push` (§ [Hooks git globaux](#hooks-git-globaux)) n'y est pas actif, faute de `core.hooksPath`.
 
-   **Pour adopter la config pour de bon**, `--remplacer` (`-Remplacer`) installe dans
-   `~/.claude`. Une installation déjà faite dans `~/.claude` y reste aux passes suivantes, sans
-   l'option. `--dossier` et `--remplacer` ensemble sont refusés.
+   **Pour ajouter la config à la vôtre**, `--cumuler` (`-Cumuler`) installe dans `~/.claude` à
+   côté de ce qui s'y trouve.
+
+   - **Agents, commandes, skills** — ajoutés un par un. À nom égal, le vôtre est gardé, et la fin
+     de l'installation liste les conflits. Une commande et un skill de même nom sont en conflit,
+     comme deux agents qui ont le même `name`.
+   - **Hooks** — ceux du dépôt s'ajoutent aux vôtres, lus dans `~/.claude/claude-config.cumul/hooks` :
+     votre dossier `~/.claude/hooks` reste à vous.
+   - **`CLAUDE.md`** — le vôtre reçoit une seule fois la ligne
+     `@~/.claude/claude-config.cumul/CLAUDE.md`, qui importe les règles du dépôt.
+   - **`settings.json`** — les permissions du dépôt s'ajoutent aux vôtres. Une clé ou une variable
+     `env` que vous avez déjà définie (`statusLine`, `model`…) est gardée, et listée avec les
+     conflits si le dépôt en porte une autre.
+   - **Sous Windows**, agents et commandes sont copiés, pas liés : relancer l'installation après
+     un `git pull` les met à jour. Une copie que vous avez modifiée est gardée.
+
+   `CLAUDE.md` et `settings.json` sont copiés dans `~/.claude/config-backup-<date>/` à la première passe.
+
+   **Pour que `~/.claude` devienne la config du dépôt**, `--remplacer` (`-Remplacer`). Une
+   installation déjà faite dans `~/.claude`, cumulée ou non, y reste aux passes suivantes, sans
+   l'option. `--dossier`, `--cumuler` et `--remplacer` s'excluent.
 
    ⚠️ Avec `--remplacer`, l'installation **remplace** votre `~/.claude/CLAUDE.md` et votre `~/.claude/CAVEMAN.md`,
    et dans `~/.claude/settings.json` les clés que ce dépôt définit — `hooks`, `statusLine`,
@@ -88,13 +112,14 @@ PowerShell 7 (`pwsh`) et Git for Windows, dont le `sh` fait tourner les hooks gi
    ```bash
    bash install.sh                                # macOS / Linux, dans ~/.claude-config
    bash install.sh --dossier ~/essai-claude       # ailleurs
-   bash install.sh --remplacer                    # dans ~/.claude
+   bash install.sh --cumuler                      # dans ~/.claude, à côté de votre config
+   bash install.sh --remplacer                    # dans ~/.claude, à la place de votre config
    bash install.sh --perso ~/notes/claude-perso   # avec un dossier perso
    bash install.sh --dry-run                      # voir ce qui se passerait
    bash install.sh --remplacer --sans-externes    # dans ~/.claude, sans rien télécharger (garde secrets désactivé)
    ```
 
-   Avec `--remplacer` seulement — l'installation isolée ne télécharge rien —, l'installation télécharge **betterleaks**, à la version et au sha256 épinglés dans
+   Avec `--remplacer` seulement — les deux autres modes ne téléchargent rien —, l'installation télécharge **betterleaks**, à la version et au sha256 épinglés dans
    `git-hooks/betterleaks.version`, dans `~/.claude/bin/` — le garde secrets du `pre-commit`
    et du `pre-push` s'en sert. Un sha256 qui diffère ou un réseau absent : betterleaks n'est pas posé, le reste
    de l'installation continue, et la fin le signale. `--sans-externes` (`-SansExternes`) s'en
@@ -103,7 +128,8 @@ PowerShell 7 (`pwsh`) et Git for Windows, dont le `sh` fait tourner les hooks gi
    ```powershell
    .\install.ps1                                  # Windows, dans ~\.claude-config
    .\install.ps1 -Dossier 'D:\essai-claude'       # ailleurs
-   .\install.ps1 -Remplacer                       # dans ~\.claude
+   .\install.ps1 -Cumuler                         # dans ~\.claude, à côté de votre config
+   .\install.ps1 -Remplacer                       # dans ~\.claude, à la place de votre config
    .\install.ps1 -Perso 'D:\notes\claude-perso'   # avec un dossier perso
    .\install.ps1 -WhatIfOnly                      # voir ce qui se passerait
    ```
@@ -140,7 +166,9 @@ Dans ce `CLAUDE.md` comme dans `CLAUDE.complet.md`, `{{PERSO}}` est remplacé pa
 ## Comment ça marche
 
 Ci-dessous, `~/.claude` désigne le dossier de config cible : `~/.claude-config` par défaut,
-celui de `--dossier`, ou `~/.claude` avec `--remplacer`.
+celui de `--dossier`, ou `~/.claude` avec `--remplacer`. En cumul, ce qui vient du dépôt s'ajoute à
+ce qui est à vous, selon les règles du § [Démarrer](#démarrer) : les cinq dossiers n'y sont pas
+montés, et vos hooks sous `~/.claude/hooks` sont gardés.
 
 `~/.claude` **reste un vrai dossier**. Seuls cinq dossiers y sont montés vers ce dépôt, par
 jonction NTFS (Windows) ou lien symbolique (macOS) :
@@ -193,7 +221,7 @@ L'état d'avant la passe est copié en `settings.json.prev`.
 
 | Marqueur | Remplacé par |
 |---|---|
-| `{{CLAUDE_HOME}}` | le chemin du dossier de config cible — `~/.claude-config`, celui de `--dossier`, ou `~/.claude` |
+| `{{CLAUDE_HOME}}` | le chemin du dossier de config cible — `~/.claude-config`, celui de `--dossier`, ou `~/.claude`. En cumul, `{{CLAUDE_HOME}}/hooks` devient `~/.claude/claude-config.cumul/hooks` |
 | `{{REPO}}` | le chemin de ce dépôt, ouvert à Claude Code par `permissions.additionalDirectories` |
 | `{{PYTHON}}` | sous Windows : l'interpréteur trouvé par `py -3`, sinon `python` |
 | `{{MODS}}` | chaque `mods/*/` qui porte un `.claude-plugin/plugin.json`, triés, joints par `;` (Windows) ou `:` (macOS). Sans mod, la clé qui le porte est retirée de `env` |
@@ -225,7 +253,7 @@ le vérifier, et ce dont chacun a besoin → [`HOOKS.md`](./HOOKS.md).
 ### Hooks git globaux
 
 Avec `--remplacer` seulement, l'installation déclare `~/.claude/git-hooks` en `core.hooksPath`
-**global** ; l'installation isolée ne touche pas à la config git. Git ne cumule
+**global** ; les deux autres modes ne touchent pas à la config git. Git ne cumule
 jamais deux dossiers de hooks : tant que ce réglage vaut, `.git/hooks/` de chaque dépôt n'est
 plus lu. D'où le **relais** — chaque hook client de `git-hooks/` lance le hook du même nom
 dans `.git/hooks/` du dépôt, s'il existe et est exécutable, avec les mêmes arguments et la
